@@ -29,6 +29,31 @@ describe('@lemnis/lemniskit CLI', () => {
     expect(table).toContain('TOTAL');
   });
 
+  it('never truncates a long AWS baseline label and keeps columns aligned', () => {
+    const { manifest } = parseLemnisYaml(`
+version: "1"
+project: gpu-app
+services:
+  infer:
+    image: ghcr.io/acme/infer:2.0.0
+    cpu: 8
+    memory: 32Gi
+    gpu: { model: h100, count: 1 }
+  big:
+    image: ghcr.io/acme/big:1.0.0
+    cpu: 64
+    memory: 1Ti
+`);
+    const est = estimateProjectSavings(manifest, 20);
+    const table = formatEstimateTable(est);
+    for (const svc of est.services) {
+      expect(table).toContain(svc.awsBaselineLabel);
+    }
+    const rows = table.split('\n').filter((line) => /^(SERVICE|infer|big|TOTAL) /.test(line));
+    const widths = new Set(rows.map((line) => line.length));
+    expect(widths.size).toBe(1);
+  });
+
   it('init writes a valid lemnis.yaml file on disk', async () => {
     tempDir = mkdtempSync(join(tmpdir(), 'lemnis-cli-'));
     const outFile = join(tempDir, 'lemnis.yaml');
