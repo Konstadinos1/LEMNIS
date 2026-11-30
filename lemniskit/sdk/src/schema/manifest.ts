@@ -26,17 +26,17 @@ const ExposeSchema = z.object({
   port: z.number().int().min(1).max(65535),
   as: z.number().int().min(1).max(65535).optional(),
   to: z.array(z.string().min(1)).optional(),
-});
+}).strict();
 
 const GpuSchema = z.object({
   model: z.enum(['h100', 'a100', 'l40s']),
   count: z.number().int().min(1).max(8),
-});
+}).strict();
 
 const UsageSchema = z.object({
   egress: SizeSchema.optional(),
   from_aws: SizeSchema.optional(),
-});
+}).strict();
 
 const ServiceSchema = z.object({
   image: z.string().min(3).max(256),
@@ -48,10 +48,10 @@ const ServiceSchema = z.object({
   env: z.record(z.string(), z.string()).default({}),
   command: z.array(z.string()).optional(),
   placement: z.string().regex(SLUG_PATTERN, 'Placement group must be a lowercase slug').default('default'),
-  today: z.object({ aws: z.string().min(2) }).optional(),
+  today: z.object({ aws: z.string().min(2) }).strict().optional(),
   usage: UsageSchema.optional(),
   max_monthly_price: z.number().positive().optional(),
-});
+}).strict(); // strict: a typo'd optional key would otherwise be dropped silently
 
 export const LemnisManifestSchema = z.object({
   version: z.union([z.literal('1'), z.literal('1.0')]).default('1'),
@@ -63,6 +63,26 @@ export const LemnisManifestSchema = z.object({
   ).refine((svcs) => Object.keys(svcs).length > 0, {
     message: 'At least one service must be declared under services:',
   }),
+}).strict().superRefine((manifest, ctx) => {
+  // Akash only routes private traffic between services in the same placement
+  // group (one provider), so a cross-group or unknown target would deploy broken.
+  for (const [serviceName, svc] of Object.entries(manifest.services)) {
+    svc.expose.forEach((port, portIndex) => {
+      for (const target of port.to ?? []) {
+        const path = ['services', serviceName, 'expose', portIndex, 'to'];
+        const targetSvc = manifest.services[target];
+        if (!targetSvc) {
+          ctx.addIssue({ code: 'custom', path, message: `"${target}" is not a service in this manifest` });
+        } else if (targetSvc.placement !== svc.placement) {
+          ctx.addIssue({
+            code: 'custom',
+            path,
+            message: `"${target}" is in placement group "${targetSvc.placement}", not "${svc.placement}"; services in different groups can only talk over public URLs`,
+          });
+        }
+      }
+    });
+  }
 });
 
 export type ServiceManifest = z.infer<typeof ServiceSchema>;

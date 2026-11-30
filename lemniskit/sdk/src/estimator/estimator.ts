@@ -48,7 +48,7 @@ export interface ProjectSavingsEstimate {
   notes: string[];
 }
 
-function matchAwsBaseline(svc: ServiceManifest): { label: string; monthlyUsd: number } {
+function matchAwsBaseline(serviceName: string, svc: ServiceManifest): { label: string; monthlyUsd: number } {
   const memoryGiB = parseSizeToMiB(svc.memory) / 1024;
   const storageGiB = parseSizeToMiB(svc.storage) / 1024;
   const diskUsd = storageGiB * AWS_UNIT_RATES.ebsGp3PerGiBMonthUsd;
@@ -74,6 +74,11 @@ function matchAwsBaseline(svc: ServiceManifest): { label: string; monthlyUsd: nu
     if (exact) {
       return { label: `${exact.id} (runs today)`, monthlyUsd: exact.hourlyUsd * HOURS_PER_MONTH + diskUsd };
     }
+    // Substituting a guess would misstate the customer's real baseline.
+    throw new Error(
+      `service "${serviceName}": unknown AWS instance "${svc.today.aws}" in today.aws. ` +
+        `Known: fargate, ${AWS_X86_INSTANCES.map((inst) => inst.id).join(', ')}.`,
+    );
   }
 
   const candidate = findCheapestNonBurstableX86(svc.cpu, memoryGiB);
@@ -145,7 +150,7 @@ export function estimateProjectSavings(
   for (const [serviceName, svc] of Object.entries(manifest.services)) {
     const memoryGiB = parseSizeToMiB(svc.memory) / 1024;
     const storageGiB = parseSizeToMiB(svc.storage) / 1024;
-    const aws = matchAwsBaseline(svc);
+    const aws = matchAwsBaseline(serviceName, svc);
     const akash = estimateAkashServiceBaseMonthly(svc);
     const lemnisMonthlyUsd = roundCurrency(akash.monthlyUsd * markupFactor);
     const awsMonthlyUsd = roundCurrency(aws.monthlyUsd);
