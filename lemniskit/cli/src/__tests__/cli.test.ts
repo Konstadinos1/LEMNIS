@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -52,6 +52,19 @@ services:
     const rows = table.split('\n').filter((line) => /^(SERVICE|infer|big|TOTAL) /.test(line));
     const widths = new Set(rows.map((line) => line.length));
     expect(widths.size).toBe(1);
+  });
+
+  it('reports a YAML syntax error on one line that names the file', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'lemnis-cli-'));
+    const badFile = join(tempDir, 'other.yaml');
+    writeFileSync(badFile, 'project: [unclosed\n');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await createCliProgram().parseAsync(['node', 'lemniskit', 'estimate', '-f', badFile]);
+    expect(process.exitCode).toBe(1);
+    const message = String(errSpy.mock.calls[0][0]);
+    expect(message).toContain(badFile);
+    expect(message).not.toContain('\n');
+    expect(message).not.toContain('Invalid lemnis.yaml');
   });
 
   it('init writes a valid lemnis.yaml file on disk', async () => {
