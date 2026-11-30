@@ -596,13 +596,13 @@ export function opDeployFromManifest(
 ): OpResult<{ state: Protocol28State; created: DeploymentRecord[] }> {
   if (isAnonymousCaller(caller)) return { ok: false, error: 'Anonymous principal is not permitted' };
   let parsed;
+  let estimate;
   try {
     parsed = parseLemnisYaml(yamlText);
+    estimate = estimateProjectSavings(parsed.manifest, state.markupBps / 100);
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
-  const markupPct = state.markupBps / 100;
-  const estimate = estimateProjectSavings(parsed.manifest, markupPct);
   const now = Date.now();
   let counter = state.deploymentCounter;
   const nextDeployments = { ...state.deployments };

@@ -30,7 +30,13 @@ function readManifestFile(filePath: string) {
     throw new Error(`Manifest file not found: ${fullPath}. Run "lemniskit init" to create one.`);
   }
   const raw = readFileSync(fullPath, 'utf8');
-  return parseLemnisYaml(raw);
+  try {
+    return parseLemnisYaml(raw);
+  } catch (err) {
+    // js-yaml appends a multi-line code frame; keep the first line and name the file instead.
+    const firstLine = (err instanceof Error ? err.message : String(err)).split('\n')[0].trim();
+    throw new Error(`${fullPath}: ${firstLine.replace(/^Invalid lemnis\.yaml: /, '')}`);
+  }
 }
 
 export function createCliProgram(): Command {
