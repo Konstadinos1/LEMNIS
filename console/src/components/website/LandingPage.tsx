@@ -18,9 +18,14 @@ export function LandingPage({ onNavigate, onDeployPreset }: LandingPageProps) {
 
   const activeBenchmark = useMemo(() => {
     const preset = MANIFEST_PRESETS.find((p) => p.id === selectedPresetId) ?? MANIFEST_PRESETS[0];
-    const { manifest } = parseLemnisYaml(preset.yaml);
-    const estimate = estimateProjectSavings(manifest, DEFAULT_MARKUP_PERCENT);
-    return { preset, estimate };
+    // Rendering must survive a preset the schema rejects; an uncaught throw here blanks the page.
+    try {
+      const { manifest } = parseLemnisYaml(preset.yaml);
+      const estimate = estimateProjectSavings(manifest, DEFAULT_MARKUP_PERCENT);
+      return { preset, estimate, error: undefined };
+    } catch (err) {
+      return { preset, estimate: undefined, error: err instanceof Error ? err.message : String(err) };
+    }
   }, [selectedPresetId]);
 
   return (
@@ -95,9 +100,11 @@ export function LandingPage({ onNavigate, onDeployPreset }: LandingPageProps) {
                 <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                   Live @lemnis/sdk Benchmark (us-east-1)
                 </span>
-                <span className="badge badge-emerald tabular">
-                  Save {activeBenchmark.estimate.totalSavedPercent}%
-                </span>
+                {activeBenchmark.estimate && (
+                  <span className="badge badge-emerald tabular">
+                    Save {activeBenchmark.estimate.totalSavedPercent}%
+                  </span>
+                )}
               </div>
 
               <div className="benchmark-tabs">
@@ -113,6 +120,8 @@ export function LandingPage({ onNavigate, onDeployPreset }: LandingPageProps) {
                 ))}
               </div>
 
+              {activeBenchmark.estimate ? (
+                <>
               <div className="benchmark-row" style={{ marginBottom: 12 }}>
                 <div>
                   <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>AWS On-Demand</div>
@@ -140,6 +149,10 @@ export function LandingPage({ onNavigate, onDeployPreset }: LandingPageProps) {
                   Inspect &amp; Deploy →
                 </button>
               </div>
+                </>
+              ) : (
+                <p role="alert" style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>This preset could not be estimated: {activeBenchmark.error}</p>
+              )}
             </div>
           </div>
         </div>

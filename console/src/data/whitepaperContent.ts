@@ -83,7 +83,6 @@ services:
     gpu:
       model: h100
       count: 1
-    placement: gpu-h100
     expose:
       - port: 8000
         to: [gateway]`,

@@ -5,10 +5,13 @@ import {
   DEMO_PERSONAS,
   createInitialProtocol28State,
   opCreateLinkCode,
+  opDeployFromManifest,
   opRedeemLinkCode,
   opSetMarkupBps,
   runSecurityAuditProbes,
 } from '../runtime/protocol28Store';
+import { MANIFEST_PRESETS } from '../data/whitepaperContent';
+import { DEFAULT_MARKUP_PERCENT, estimateProjectSavings, parseLemnisYaml } from '@lemnis/sdk';
 
 beforeEach(() => {
   localStorage.clear();
@@ -73,5 +76,21 @@ describe('LEMNIS Website & Cloud Console App UI', () => {
 
     fireEvent.click(document.getElementById('console-nav-audit')!);
     expect(screen.getByText(/7 \/ 7 Passed/i)).toBeInTheDocument();
+  });
+});
+
+describe('Shipped manifest presets', () => {
+  it('every preset parses and estimates', () => {
+    for (const preset of MANIFEST_PRESETS) {
+      const { manifest } = parseLemnisYaml(preset.yaml);
+      expect(() => estimateProjectSavings(manifest, DEFAULT_MARKUP_PERCENT), preset.id).not.toThrow();
+    }
+  });
+
+  it('deploying a manifest with an unknown today.aws returns an error instead of throwing', () => {
+    const state = createInitialProtocol28State();
+    const yaml = 'version: "1"\nproject: bad-app\nservices:\n  web:\n    image: nginx:1.27\n    cpu: 1\n    memory: 2Gi\n    today:\n      aws: m5.large\n';
+    const result = opDeployFromManifest(state, DEMO_PERSONAS[0], yaml);
+    expect(result.ok).toBe(false);
   });
 });
