@@ -483,8 +483,8 @@ services:
       count: 1
     expose:
       - port: 8000
-        to: [api]                   # Private intra-group service networking
-    placement: gpu                  # Optional separate provider group
+        to: [api]                   # Private: api and infer share one provider (same placement group)
+    # placement: gpu                # Optional own provider; then only public URLs connect the groups
 ```
 
 ---

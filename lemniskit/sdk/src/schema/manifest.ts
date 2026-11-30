@@ -1,5 +1,6 @@
 import yaml from 'js-yaml';
 import { z } from 'zod';
+import { AWS_X86_INSTANCES } from '../pricing/catalog.js';
 
 const SIZE_PATTERN = /^(\d+(?:\.\d+)?)(Mi|Gi|Ti)$/i;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -67,10 +68,11 @@ export const LemnisManifestSchema = z.object({
   // Akash only routes private traffic between services in the same placement
   // group (one provider), so a cross-group or unknown target would deploy broken.
   for (const [serviceName, svc] of Object.entries(manifest.services)) {
+    checkTodayAws(serviceName, svc, ctx);
     svc.expose.forEach((port, portIndex) => {
       for (const target of port.to ?? []) {
         const path = ['services', serviceName, 'expose', portIndex, 'to'];
-        const targetSvc = manifest.services[target];
+        const targetSvc = Object.hasOwn(manifest.services, target) ? manifest.services[target] : undefined;
         if (!targetSvc) {
           ctx.addIssue({ code: 'custom', path, message: `"${target}" is not a service in this manifest` });
         } else if (targetSvc.placement !== svc.placement) {
@@ -84,6 +86,35 @@ export const LemnisManifestSchema = z.object({
     });
   }
 });
+
+const KNOWN_TODAY_AWS = new Set(['fargate', ...AWS_X86_INSTANCES.map((inst) => inst.id)]);
+
+// Checked at parse time so `validate` agrees with `estimate`: a guessed baseline
+// would misstate what the customer pays AWS today.
+function checkTodayAws(
+  serviceName: string,
+  svc: { today?: { aws: string }; gpu?: unknown },
+  ctx: z.RefinementCtx,
+): void {
+  if (!svc.today) return;
+  const path = ['services', serviceName, 'today', 'aws'];
+  if (svc.gpu) {
+    ctx.addIssue({
+      code: 'custom',
+      path,
+      message: 'today.aws is not supported on GPU services; their baseline is the AWS on-demand per-GPU price. Remove today.aws',
+    });
+    return;
+  }
+  const requested = svc.today.aws.toLowerCase().trim();
+  if (!KNOWN_TODAY_AWS.has(requested)) {
+    ctx.addIssue({
+      code: 'custom',
+      path,
+      message: `unknown AWS instance "${svc.today.aws}". Use one of: ${[...KNOWN_TODAY_AWS].join(', ')}, or remove today.aws to compare against a matched x86 instance`,
+    });
+  }
+}
 
 export type ServiceManifest = z.infer<typeof ServiceSchema>;
 export type LemnisManifest = z.infer<typeof LemnisManifestSchema>;
