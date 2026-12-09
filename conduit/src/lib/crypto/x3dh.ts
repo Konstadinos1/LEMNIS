@@ -5,11 +5,11 @@
  * Alice (initiator) uses Bob's pre-key bundle to derive a shared secret.
  * Bob (responder) derives the same shared secret from Alice's ephemeral key.
  *
- * PQXDH (post-quantum hybrid) is scaffolded here — the Kyber KEM step is
- * marked as TODO pending a WebAssembly ML-KEM build.
+ * PQXDH (post-quantum hybrid) combines classical X25519 X3DH with ML-KEM-768
+ * (FIPS 203) encapsulation verified under the peer's Ed25519 identity key.
  *
  * All operations are async — they route through the Rust native module
- * (conduit-crypto) when available, with a JS fallback.
+ * (conduit-crypto) when available, with a JS / WebCrypto fallback.
  */
 
 import {
@@ -21,6 +21,7 @@ import {
   mlKemKeyPair,
   mlKemEncapsulateAsync,
   mlKemDecapsulateAsync,
+  secureRandomAsync,
   concat,
   toBase64,
   fromBase64,
@@ -93,12 +94,15 @@ export async function generateIdentityBundle(registrationId?: number): Promise<I
   const { ed25519KeyPairAsync: ed25519KP } = await import('./primitives');
   const realEdKP = await ed25519KP();
 
-  const [identityKeyDh, spk, kyberPreKey, ...otks] = await Promise.all([
+  const [identityKeyDh, spk, kyberPreKey, randRegBytes, ...otks] = await Promise.all([
     x25519KeyPairAsync(),
     generateSignedPreKey(realEdKP, 1),
     generateKyberPreKey(realEdKP, 1),
+    secureRandomAsync(2),
     ...Array.from({ length: 10 }, () => x25519KeyPairAsync()),
   ]);
+
+  const randomRegId = (((randRegBytes[0] << 8) | randRegBytes[1]) & 0x3fff) + 1;
 
   return {
     identityKeyEd:  realEdKP,
@@ -106,7 +110,7 @@ export async function generateIdentityBundle(registrationId?: number): Promise<I
     signedPreKey:   spk,
     kyberPreKey,
     oneTimePreKeys: otks,
-    registrationId: registrationId ?? ((Math.random() * 0x3fff | 0) + 1),
+    registrationId: registrationId ?? randomRegId,
   };
 }
 
@@ -151,13 +155,14 @@ export async function x3dhInitiate(
   aliceIdentity: IdentityKeyBundle,
   bobBundle: PreKeyBundle,
 ): Promise<X3DHResult> {
-  // Verify Bob's signed prekey signature
-  const valid = await ed25519VerifyAsync(
-    bobBundle.signedPreKey,
-    bobBundle.signedPreKeySignature,
-    bobBundle.identityKeyEd,
-  );
-  if (!valid) throw new Error('Invalid signed prekey signature');
+  // Verify BOTH classical signed prekey AND post-quantum Kyber prekey signatures.
+  // Skipping Kyber signature verification allows a rogue relay to substitute its own KEM key.
+  const [validSpk, validKyber] = await Promise.all([
+    ed25519VerifyAsync(bobBundle.signedPreKey, bobBundle.signedPreKeySignature, bobBundle.identityKeyEd),
+    ed25519VerifyAsync(bobBundle.kyberPreKey, bobBundle.kyberPreKeySig, bobBundle.identityKeyEd),
+  ]);
+  if (!validSpk) throw new Error('Invalid signed prekey signature');
+  if (!validKyber) throw new Error('Invalid Kyber prekey signature');
 
   const EK = await x25519KeyPairAsync();  // Alice's ephemeral key
 
@@ -178,7 +183,7 @@ export async function x3dhInitiate(
     oneTimePreKeyId = bobBundle.oneTimePreKeyId;
   }
 
-  // PQXDH: ML-KEM-768 encapsulation against Bob's Kyber pre-key
+  // PQXDH: ML-KEM-768 encapsulation against Bob's verified Kyber pre-key
   const { ciphertext: kyberCiphertext, sharedSecret: kyberSS } =
     await mlKemEncapsulateAsync(bobBundle.kyberPreKey);
   ikm = concat(ikm, kyberSS);

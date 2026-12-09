@@ -25,6 +25,7 @@ import {
 } from './primitives';
 
 const MAX_SKIP = 1000;
+const MAX_TOTAL_SKIPPED = 2000;
 const INFO_RATCHET  = 'WhisperRatchet';
 const INFO_MSG_KEYS = 'WhisperMessageKeys';
 const ZERO_SALT = new Uint8Array(32);
@@ -73,9 +74,9 @@ async function kdfCK(ck: Uint8Array): Promise<[Uint8Array, Uint8Array]> {
   return [ckNext, mk];
 }
 
-async function deriveMessageKeys(mk: Uint8Array): Promise<{ encKey: Uint8Array; iv: Uint8Array }> {
-  const out = await hkdfAsync(mk, 80, ZERO_SALT, INFO_MSG_KEYS);
-  return { encKey: out.slice(0, 32), iv: out.slice(64, 80) };
+async function deriveMessageKeys(mk: Uint8Array): Promise<{ encKey: Uint8Array }> {
+  const out = await hkdfAsync(mk, 32, ZERO_SALT, INFO_MSG_KEYS);
+  return { encKey: out.slice(0, 32) };
 }
 
 // ─── Initialisation ───────────────────────────────────────────────────────────
@@ -177,10 +178,17 @@ async function skipMessageKeys(state: RatchetState, until: number): Promise<Ratc
   if (!state.CKr) return state;
 
   let s = state;
+  const skipped = { ...s.MKSKIPPED };
   while (s.Nr < until) {
     const [CKr, mk] = await kdfCK(s.CKr!);
     const key = `${toBase64(s.DHr!)}:${s.Nr}`;
-    s = { ...s, CKr, Nr: s.Nr + 1, MKSKIPPED: { ...s.MKSKIPPED, [key]: { messageKey: mk } } };
+    skipped[key] = { messageKey: mk };
+    // Enforce global cap across chains to prevent unbounded heap growth from adversarial headers.
+    const keys = Object.keys(skipped);
+    if (keys.length > MAX_TOTAL_SKIPPED) {
+      delete skipped[keys[0]];
+    }
+    s = { ...s, CKr, Nr: s.Nr + 1, MKSKIPPED: skipped };
   }
   return s;
 }

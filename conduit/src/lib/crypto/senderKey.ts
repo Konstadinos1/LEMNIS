@@ -20,6 +20,7 @@ import {
 } from './primitives';
 
 const INFO_SK_ENCRYPT = 'SenderKeyEncrypt';
+const MAX_SENDER_KEY_SKIP = 1000;
 
 export interface SenderKeyState {
   chainKey:  Uint8Array;  // 32 bytes — ratchets on each message
@@ -66,8 +67,14 @@ export async function senderKeyDecrypt(
   message: SenderKeyMessage,
 ): Promise<{ state: SenderKeyState; plaintext: Uint8Array }> {
   if (message.senderId !== state.senderId) throw new Error('Sender ID mismatch');
+  if (message.iteration < state.iteration) {
+    throw new Error(`Stale or replayed sender-key iteration (${message.iteration} < ${state.iteration})`);
+  }
+  if (message.iteration - state.iteration > MAX_SENDER_KEY_SKIP) {
+    throw new Error(`Sender-key skip exceeds MAX_SENDER_KEY_SKIP (${MAX_SENDER_KEY_SKIP})`);
+  }
 
-  // Fast-forward ratchet for skipped messages
+  // Fast-forward ratchet for skipped messages (bounded to prevent CPU DoS)
   let s = state;
   while (s.iteration < message.iteration) {
     const [ck] = await ratchetSenderKey(s.chainKey);
