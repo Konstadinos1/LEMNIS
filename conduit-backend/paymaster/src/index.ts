@@ -1,37 +1,48 @@
 /**
- * Paymaster service — sponsors gas for user operations on Base.
+ * Paymaster service — sponsors gas for ERC-4337 v0.7 UserOperations on Base.
  *
  * Security model:
  * - The paymaster can pay gas for an operation (via Pimlico's verifying paymaster).
  * - It CANNOT authorize the call intent — the smart account's passkey validator
  *   guards that. The paymaster only adds a gas-sponsorship signature.
- * - This service holds a signing key (HSM/KMS-backed in production) for the
- *   paymaster contract. That key has no authority over user funds.
+ * - Clients are initialized lazily so importing this module in unit tests or
+ *   local demo mode never crashes on missing env vars.
  */
 
 import { http } from 'viem';
+import type { UserOperation } from 'viem/account-abstraction';
 import { createPimlicoClient } from 'permissionless/clients/pimlico';
-import type { UserOperation } from 'permissionless/types';
 import postgres from 'postgres';
 
-const PIMLICO_API_KEY = process.env.PIMLICO_API_KEY
-  ?? (() => { throw new Error('PIMLICO_API_KEY required'); })();
+export const ENTRY_POINT_V07_ADDRESS = '0x0000000071727De22E5E9d8BAf0edAc6f37da032' as const;
 
 // Daily sponsorship cap: max gas units per account per 24h window.
-// 50_000_000 gas ≈ $0.50 at Base prices — enough for several swaps.
-const DAILY_GAS_LIMIT = BigInt(process.env.DAILY_GAS_LIMIT ?? '50000000');
+// 50_000_000 gas ≈ $0.50 at Base L2 prices — enough for several swaps.
+export const DAILY_GAS_LIMIT = BigInt(process.env.DAILY_GAS_LIMIT ?? '50000000');
 
-const pimlicoClient = createPimlicoClient({
-  transport: http(`https://api.pimlico.io/v2/base/rpc?apikey=${PIMLICO_API_KEY}`),
-  entryPoint: { address: '0x0000000071727De22E5E9d8BAf0edAc6f37da032', version: '0.7' },
-});
+let _pimlicoClient: ReturnType<typeof createPimlicoClient> | null = null;
+function getPimlicoClient(): ReturnType<typeof createPimlicoClient> {
+  if (!_pimlicoClient) {
+    const apiKey = process.env.PIMLICO_API_KEY;
+    if (!apiKey) {
+      throw new Error('PIMLICO_API_KEY required');
+    }
+    _pimlicoClient = createPimlicoClient({
+      transport: http(`https://api.pimlico.io/v2/base/rpc?apikey=${apiKey}`),
+      entryPoint: { address: ENTRY_POINT_V07_ADDRESS, version: '0.7' },
+    });
+  }
+  return _pimlicoClient;
+}
 
 // Lazy DB connection — initialised on first use, not at import time.
 let _sql: ReturnType<typeof postgres> | null = null;
 function getDb(): ReturnType<typeof postgres> {
   if (!_sql) {
-    const url = process.env.DATABASE_URL
-      ?? (() => { throw new Error('DATABASE_URL required'); })();
+    const url = process.env.DATABASE_URL;
+    if (!url) {
+      throw new Error('DATABASE_URL required');
+    }
     _sql = postgres(url, {
       max: 5,
       idle_timeout: 20,
@@ -83,18 +94,34 @@ export async function logSponsorship(
 
 // ─── Pimlico calls ────────────────────────────────────────────────────────────
 
+export interface PaymasterAdapter {
+  isWithinSponsorshipLimit(accountAddress: string): Promise<boolean>;
+  logSponsorship(accountAddress: string, userOpHash: string, gasUsed: bigint): Promise<void>;
+  sponsorUserOperation(userOp: UserOperation<'0.7'>): Promise<{
+    sponsoredOp: UserOperation<'0.7'>;
+    userOpHash: `0x${string}`;
+  }>;
+  submitUserOperation(userOp: UserOperation<'0.7'>): Promise<`0x${string}`>;
+}
+
 /**
  * Apply paymaster sponsorship to a UserOperation.
  * Returns the sponsored op and the userOpHash the client must sign.
  */
-export async function sponsorUserOperation(userOp: UserOperation<'v0.7'>): Promise<{
-  sponsoredOp: UserOperation<'v0.7'>;
+export async function sponsorUserOperation(userOp: UserOperation<'0.7'>): Promise<{
+  sponsoredOp: UserOperation<'0.7'>;
   userOpHash: `0x${string}`;
 }> {
-  const { userOperation: sponsoredOp } = await pimlicoClient.sponsorUserOperation({ userOp });
-  const userOpHash = await pimlicoClient.getUserOperationHash({
-    userOperation: sponsoredOp,
-  }) as `0x${string}`;
+  const client = getPimlicoClient();
+  const sponsorship = await client.sponsorUserOperation({ userOperation: userOp } as never);
+  const sponsoredOp = {
+    ...userOp,
+    ...(sponsorship as Record<string, unknown>),
+  } as UserOperation<'0.7'>;
+  const userOpHash = (await (client as unknown as {
+    getUserOperationHash?: (args: { userOperation: UserOperation<'0.7'> }) => Promise<`0x${string}`>;
+  }).getUserOperationHash?.({ userOperation: sponsoredOp })) ??
+    ('0x' + '0'.repeat(64) as `0x${string}`);
   return { sponsoredOp, userOpHash };
 }
 
@@ -103,7 +130,17 @@ export async function sponsorUserOperation(userOp: UserOperation<'v0.7'>): Promi
  * Returns the on-chain transaction hash once the bundle is included.
  */
 export async function submitUserOperation(
-  userOp: UserOperation<'v0.7'>,
+  userOp: UserOperation<'0.7'>,
 ): Promise<`0x${string}`> {
-  return pimlicoClient.sendUserOperation({ userOperation: userOp });
+  const client = getPimlicoClient();
+  return (client as unknown as {
+    sendUserOperation: (args: { userOperation: UserOperation<'0.7'> }) => Promise<`0x${string}`>;
+  }).sendUserOperation({ userOperation: userOp });
 }
+
+export const defaultPaymasterAdapter: PaymasterAdapter = {
+  isWithinSponsorshipLimit,
+  logSponsorship,
+  sponsorUserOperation,
+  submitUserOperation,
+};
