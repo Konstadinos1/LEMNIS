@@ -1,24 +1,10 @@
-/**
- * /api/push — Device push-token registration.
- *
- * Each identity registers its FCM/APNs token alongside a 32-byte
- * preview key (AES-256).  The relay uses the preview key to encrypt
- * a short notification preview so the NSE / FCM worker can display
- * meaningful text without access to the Double Ratchet session.
- *
- * The preview key is NOT the message key — it is semi-static
- * (monthly rotation) and intentionally server-readable so that
- * the relay can fan out encrypted previews to offline devices.
- */
-
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { sql } from '../db';
+import { getDb } from '../db.js';
 
 const RegisterBody = z.object({
   push_token: z.string().min(10).max(4096),
   platform: z.enum(['ios', 'android']),
-  // base64-encoded 32-byte AES-256 key  (std base64, may have padding)
   preview_key: z.string().min(40).max(64),
 });
 
@@ -26,15 +12,15 @@ const UnregisterBody = z.object({
   push_token: z.string().min(10).max(4096),
 });
 
-export async function pushRouter(app: FastifyInstance) {
-  /**
-   * POST /api/push/register
-   * Store (or update) the push token and preview key for the authenticated
-   * messaging identity.  The JWT sub is the identity fingerprint.
-   */
-  app.post('/register', {
-    onRequest: [app.authenticate],
-  }, async (req, reply) => {
+export interface PushRouterOptions {
+  useMemoryStore?: boolean;
+}
+
+export async function pushRouter(app: FastifyInstance, opts: PushRouterOptions = {}) {
+  const memoryTokens = new Map<string, { push_token: string; platform: string; preview_key: string }>();
+  const useMemory = opts.useMemoryStore ?? process.env.CONDUIT_LOCAL_DEMO === 'true';
+
+  app.post('/register', { onRequest: [app.authenticate] }, async (req, reply) => {
     const body = RegisterBody.safeParse(req.body);
     if (!body.success) {
       return reply.status(400).send({ error: 'invalid_body', details: body.error.flatten() });
@@ -43,8 +29,12 @@ export async function pushRouter(app: FastifyInstance) {
     const fingerprint = (req.user as { sub: string }).sub;
     const { push_token, platform, preview_key } = body.data;
 
-    // Upsert: update existing identity row with token + preview key.
-    // The identity row is created during key bundle upload (prekeys route).
+    if (useMemory) {
+      memoryTokens.set(fingerprint, { push_token, platform, preview_key });
+      return reply.send({ ok: true });
+    }
+
+    const sql = getDb();
     const result = await sql`
       UPDATE identities
       SET    push_token    = ${push_token},
@@ -56,8 +46,6 @@ export async function pushRouter(app: FastifyInstance) {
     `;
 
     if (result.count === 0) {
-      // Identity not yet registered — accept gracefully; client should upload
-      // prekey bundle first, but do not block token registration.
       await sql`
         INSERT INTO identities
           (id, fingerprint, registration_id, device_id,
@@ -85,13 +73,7 @@ export async function pushRouter(app: FastifyInstance) {
     return reply.send({ ok: true });
   });
 
-  /**
-   * POST /api/push/unregister
-   * Remove the push token for the authenticated identity (e.g. on sign-out).
-   */
-  app.post('/unregister', {
-    onRequest: [app.authenticate],
-  }, async (req, reply) => {
+  app.post('/unregister', { onRequest: [app.authenticate] }, async (req, reply) => {
     const body = UnregisterBody.safeParse(req.body);
     if (!body.success) {
       return reply.status(400).send({ error: 'invalid_body' });
@@ -99,6 +81,15 @@ export async function pushRouter(app: FastifyInstance) {
 
     const fingerprint = (req.user as { sub: string }).sub;
 
+    if (useMemory) {
+      const existing = memoryTokens.get(fingerprint);
+      if (existing && existing.push_token === body.data.push_token) {
+        memoryTokens.delete(fingerprint);
+      }
+      return reply.send({ ok: true });
+    }
+
+    const sql = getDb();
     await sql`
       UPDATE identities
       SET    push_token  = NULL,

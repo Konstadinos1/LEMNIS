@@ -4,7 +4,10 @@ defmodule RelayWeb.ThreadChannel do
   alias Relay.{Repo, MessageEnvelope, RateLimiter, Push}
 
   @max_envelope_bytes 65_536
+  @max_recipients 100
+  @max_offline_envelopes 500
   @offline_ttl_seconds 7 * 24 * 60 * 60
+  @thread_id_regex ~r/^[a-zA-Z0-9_-]{4,128}$/
 
   @doc """
   Join a thread channel. The relay authenticates the messaging identity
@@ -13,15 +16,19 @@ defmodule RelayWeb.ThreadChannel do
   what routing requires.
   """
   def join("thread:" <> thread_id, %{"token" => token}, socket) do
-    case verify_identity_token(token) do
-      {:ok, identity_id} ->
-        socket = assign(socket, :identity_id, identity_id)
-        socket = assign(socket, :thread_id, thread_id)
-        send(self(), :deliver_offline)
-        {:ok, socket}
+    if Regex.match?(@thread_id_regex, thread_id) do
+      case verify_identity_token(token) do
+        {:ok, identity_id} ->
+          socket = assign(socket, :identity_id, identity_id)
+          socket = assign(socket, :thread_id, thread_id)
+          send(self(), :deliver_offline)
+          {:ok, socket}
 
-      {:error, reason} ->
-        {:error, %{reason: reason}}
+        {:error, reason} ->
+          {:error, %{reason: reason}}
+      end
+    else
+      {:error, %{reason: "invalid_thread_id"}}
     end
   end
 
@@ -41,10 +48,10 @@ defmodule RelayWeb.ThreadChannel do
     recipients = Map.get(params, "to", [])
 
     cond do
-      not is_binary(envelope) or byte_size(envelope) > @max_envelope_bytes ->
-        {:reply, {:error, %{reason: "envelope_too_large"}}, socket}
+      not is_binary(envelope) or byte_size(envelope) == 0 or byte_size(envelope) > @max_envelope_bytes ->
+        {:reply, {:error, %{reason: "invalid_envelope_size"}}, socket}
 
-      not is_list(recipients) ->
+      not is_list(recipients) or length(recipients) > @max_recipients ->
         {:reply, {:error, %{reason: "invalid_recipients"}}, socket}
 
       true ->
@@ -58,7 +65,7 @@ defmodule RelayWeb.ThreadChannel do
           # Fan out to all connected participants in the thread
           broadcast!(socket, "new_message", payload)
 
-          # Persist for offline delivery (TTL'd ciphertext only)
+          # Persist for offline delivery (bounded chronological queue, ciphertext only)
           store_for_offline(socket.assigns.thread_id, payload)
 
           # Dispatch push to offline recipients (fire-and-forget)
@@ -86,17 +93,17 @@ defmodule RelayWeb.ThreadChannel do
   end
 
   defp store_for_offline(thread_id, payload) do
-    Redix.command(:redix, [
-      "LPUSH",
-      "offline:#{thread_id}",
-      Jason.encode!(payload)
+    key = "offline:#{thread_id}"
+    # RPUSH preserves oldest-first chronological order; LTRIM caps per-thread Redis memory.
+    Redix.pipeline(:redix, [
+      ["RPUSH", key, Jason.encode!(payload)],
+      ["LTRIM", key, -@max_offline_envelopes, -1],
+      ["EXPIRE", key, @offline_ttl_seconds]
     ])
-
-    Redix.command(:redix, ["EXPIRE", "offline:#{thread_id}", @offline_ttl_seconds])
   end
 
   defp fetch_offline(thread_id, _identity_id) do
-    case Redix.command(:redix, ["LRANGE", "offline:#{thread_id}", 0, 499]) do
+    case Redix.command(:redix, ["LRANGE", "offline:#{thread_id}", 0, @max_offline_envelopes - 1]) do
       {:ok, items} ->
         Enum.map(items, &Jason.decode!/1)
 
