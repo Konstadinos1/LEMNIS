@@ -1,96 +1,136 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
-import {
-  DEMO_PERSONAS,
-  createInitialProtocol28State,
-  opCreateLinkCode,
-  opDeployFromManifest,
-  opRedeemLinkCode,
-  opSetMarkupBps,
-  runSecurityAuditProbes,
-} from '../runtime/protocol28Store';
-import { MANIFEST_PRESETS } from '../data/whitepaperContent';
-import { DEFAULT_MARKUP_PERCENT, estimateProjectSavings, parseLemnisYaml } from '@lemnis/sdk';
+
+const TABS = ['overview', 'compute', 'identity', 'storage', 'database', 'billing', 'audit'];
+const A100 = `project: demo-app
+services:
+  model: { image: "app:1", cpu: 8, memory: 32Gi, gpu: { model: a100, count: 1 } }
+`;
+
+const openTab = async (tab: string) => {
+  const link = document.getElementById(`console-nav-${tab}`)!;
+  fireEvent.click(link);
+  await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'));
+};
+const signInAs = (id: string) => fireEvent.change(screen.getByLabelText(/Signed in as/i), { target: { value: id } });
+const press = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const notice = () => screen.getByRole('status', { name: /Last action/i });
 
 beforeEach(() => {
   localStorage.clear();
-  window.location.hash = '#/';
+  window.location.hash = '#/console';
+  render(<App />);
 });
 
-describe('Protocol 28 Client Runtime Security Probes', () => {
-  it('passes all 7 adversarial security probes', () => {
-    const results = runSecurityAuditProbes();
-    expect(results).toHaveLength(7);
-    for (const r of results) {
-      expect(r.passed, `Expected probe ${r.id} to pass: ${r.detail}`).toBe(true);
+describe('demo console', () => {
+  it('says on every screen that nothing here is real', async () => {
+    for (const tab of TABS) {
+      await openTab(tab);
+      expect(screen.getByText(/Nothing is deployed and nobody is charged/i)).toBeInTheDocument();
     }
   });
 
-  it('enforces single-use link code consumption and markup ceiling <= 25%', () => {
-    const base = createInitialProtocol28State();
-    const owner = DEMO_PERSONAS[0];
-    const external = DEMO_PERSONAS[2];
-
-    const mint = opCreateLinkCode(base, owner, 'org-0', 'developer');
-    expect(mint.ok).toBe(true);
-    if (!mint.ok) return;
-
-    const firstRedeem = opRedeemLinkCode(mint.value.state, external, mint.value.entry.code);
-    expect(firstRedeem.ok).toBe(true);
-    if (!firstRedeem.ok) return;
-
-    const replay = opRedeemLinkCode(firstRedeem.value.state, external, mint.value.entry.code);
-    expect(replay.ok).toBe(false);
-
-    const tooHighMarkup = opSetMarkupBps(base, owner, 3000);
-    expect(tooHighMarkup.ok).toBe(false);
-  });
-});
-
-describe('LEMNIS Website & Cloud Console App UI', () => {
-  it('navigates across Website, Estimator Studio, Protocol 28 Explorer, Whitepaper v3.1, and Cloud Console', () => {
-    render(<App />);
-
-    // 1. Landing Website
-    expect(screen.getByRole('heading', { name: /Move your containers/i })).toBeInTheDocument();
-
-    // 2. Estimator Studio + Akash SDL tab
-    fireEvent.click(document.getElementById('nav-estimator')!);
-    expect(screen.getByRole('heading', { name: /Inspect real numbers before you sign up/i })).toBeInTheDocument();
-    fireEvent.click(document.getElementById('tab-sdl')!);
-    expect(screen.getByText(/denom: uact/i)).toBeInTheDocument();
-
-    // 3. Protocol 28 Explorer
-    fireEvent.click(document.getElementById('nav-architecture')!);
-    expect(screen.getByRole('heading', { name: /On-chain control plane architecture/i })).toBeInTheDocument();
-
-    // 4. Whitepaper v3.1 Reader
-    fireEvent.click(document.getElementById('nav-whitepaper')!);
-    expect(screen.getByRole('heading', { name: /LEMNIS Decentralized Cloud Specification/i })).toBeInTheDocument();
-    expect(screen.getAllByText(/Audit Changelog/i).length).toBeGreaterThan(0);
-
-    // 5. Launch Blockchain Cloud Console & run Security Audit
-    fireEvent.click(document.getElementById('nav-launch-console')!);
-    expect(screen.getByRole('heading', { name: /LEMNIS Cloud Console/i })).toBeInTheDocument();
-
-    fireEvent.click(document.getElementById('console-nav-audit')!);
-    expect(screen.getByText(/7 \/ 7 Passed/i)).toBeInTheDocument();
-  });
-});
-
-describe('Shipped manifest presets', () => {
-  it('every preset parses and estimates', () => {
-    for (const preset of MANIFEST_PRESETS) {
-      const { manifest } = parseLemnisYaml(preset.yaml);
-      expect(() => estimateProjectSavings(manifest, DEFAULT_MARKUP_PERCENT), preset.id).not.toThrow();
+  it('names every control', async () => {
+    for (const tab of TABS) {
+      await openTab(tab);
+      for (const control of document.querySelectorAll('main button, main input, main select, main textarea')) {
+        expect(control, control.outerHTML.slice(0, 160)).toHaveAccessibleName();
+      }
     }
   });
 
-  it('deploying a manifest with an unknown today.aws returns an error instead of throwing', () => {
-    const state = createInitialProtocol28State();
-    const yaml = 'version: "1"\nproject: bad-app\nservices:\n  web:\n    image: nginx:1.27\n    cpu: 1\n    memory: 2Gi\n    today:\n      aws: m5d.large\n';
-    const result = opDeployFromManifest(state, DEMO_PERSONAS[0], yaml);
-    expect(result.ok).toBe(false);
+  it('refuses a service no provider would run below the limit, then runs it once the limit is raised', async () => {
+    await openTab('compute');
+    fill(/lemnis\.yaml/i, A100);
+    press(/^Deploy$/);
+    expect(notice()).toHaveTextContent(/No bid below your limit/i);
+    fill(/lemnis\.yaml/i, A100.replace('count: 1 }', 'count: 1 }, max_monthly_price: 1500'));
+    press(/^Deploy$/);
+    expect(notice()).toHaveTextContent(/1 service is running/i);
+    const [newest] = within(screen.getByRole('table', { name: /Containers/i })).getAllByRole('row').slice(1);
+    expect(newest).toHaveTextContent(/demo-app\/model.*running/i);
+  });
+
+  it('shows a mistake in the file without changing anything', async () => {
+    await openTab('compute');
+    const rows = () => within(screen.getByRole('table', { name: /Containers/i })).getAllByRole('row').length;
+    const before = rows();
+    fill(/lemnis\.yaml/i, 'project: x');
+    press(/^Deploy$/);
+    expect(notice()).toHaveTextContent(/services/i);
+    expect(rows()).toBe(before);
+  });
+
+  it('shows no address or price for a container that is closed', async () => {
+    await openTab('compute');
+    press(/Close acme-saas-api\/api/i);
+    const row = screen.getByRole('row', { name: /acme-saas-api\/api/i });
+    expect(row).toHaveTextContent('closed');
+    expect(row).not.toHaveTextContent(/https:|\$24\.00/);
+  });
+
+  it('offers only the actions that can work on an instance', async () => {
+    await openTab('compute');
+    const actions = () =>
+      within(screen.getByRole('table', { name: /Instances/i }))
+        .queryAllByRole('button')
+        .map((button) => button.textContent);
+    expect(actions()).toEqual(['Stop compute-0', 'Terminate compute-0']);
+    press(/Stop compute-0/i);
+    expect(actions()).toEqual(['Start compute-0', 'Terminate compute-0']);
+    press(/Terminate compute-0/i);
+    expect(actions()).toEqual([]);
+  });
+
+  it('keeps a stranger out of everything', async () => {
+    signInAs('attacker');
+    expect(screen.getByText(/No containers are running/i)).toBeInTheDocument();
+    await openTab('storage');
+    expect(screen.queryByText('routes.json')).toBeNull();
+    await openTab('database');
+    expect(screen.queryByText(/new-checkout/)).toBeNull();
+    await openTab('identity');
+    expect(screen.queryByText('Acme Cloud Ops')).toBeNull();
+  });
+
+  it('invites a person with a code that works once', async () => {
+    await openTab('identity');
+    press(/Create invite code/i);
+    const code = screen.getByTestId('invite-code').textContent!;
+    expect(code).toMatch(/^lmn_[0-9a-f]{32}$/);
+    signInAs('attacker');
+    fill(/Invite code/i, code);
+    press(/^Join$/);
+    expect(notice()).toHaveTextContent(/Joined Acme Cloud Ops/i);
+    expect(screen.getByText('Acme Cloud Ops')).toBeInTheDocument();
+    fill(/Invite code/i, code);
+    press(/^Join$/);
+    expect(notice()).toHaveTextContent(/Invalid or expired link code/i);
+  });
+
+  it('lets only the account owner add credit or change the markup', async () => {
+    await openTab('billing');
+    signInAs('developer');
+    press(/Add credit/i);
+    expect(notice()).toHaveTextContent(/only canister controllers/i);
+    signInAs('controller');
+    fill(/Markup/i, '30');
+    press(/Change markup/i);
+    expect(notice()).toHaveTextContent(/cannot exceed/i);
+  });
+
+  it('runs the rule checks', async () => {
+    await openTab('audit');
+    expect(screen.getByText(/8 of 8 passed/i)).toBeInTheDocument();
+  });
+
+  it('starts over on request', async () => {
+    await openTab('compute');
+    press(/Close acme-saas-api\/api/i);
+    expect(notice()).toHaveTextContent(/closed/i);
+    press(/Start over/i);
+    expect(screen.getByRole('button', { name: /Close acme-saas-api\/api/i })).toBeInTheDocument();
   });
 });
