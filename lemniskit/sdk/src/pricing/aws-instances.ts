@@ -33,12 +33,17 @@ export function findAwsInstance(name: string): AwsInstance | undefined {
   return AWS_INSTANCES.find((inst) => inst.id === id);
 }
 
-/** Explain an unknown instance type, naming the closest ones LEMNIS has a price for. */
-export function unknownInstanceMessage(name: string): string {
+/** The nearest instance types LEMNIS has a price for: the same family, or the same size next to it. */
+export function closestInstances(name: string): string[] {
   const [family, size = ''] = name.toLowerCase().trim().split('.');
-  const sameGeneration = AWS_INSTANCES.filter((inst) => inst.id.startsWith(family.slice(0, 2)));
-  const close = sameGeneration.filter((inst) => inst.id.startsWith(`${family}.`) || inst.id.endsWith(`.${size}`));
-  const suggestion = close.slice(0, MAX_SUGGESTIONS).map((inst) => inst.id).join(', ');
+  return AWS_INSTANCES.filter((inst) => inst.id.startsWith(family.slice(0, 2)))
+    .filter((inst) => inst.id.startsWith(`${family}.`) || inst.id.endsWith(`.${size}`))
+    .slice(0, MAX_SUGGESTIONS)
+    .map((inst) => inst.id);
+}
+
+export function unknownInstanceMessage(name: string): string {
+  const suggestion = closestInstances(name).join(', ');
   return (
     `unknown AWS instance "${name}". ${suggestion ? `Did you mean ${suggestion}? ` : ''}` +
     `LEMNIS knows ${FARGATE} and the C, M, R and T families up to 64 vCPU. ` +

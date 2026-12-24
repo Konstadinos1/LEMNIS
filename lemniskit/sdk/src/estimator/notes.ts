@@ -7,7 +7,7 @@ import { lemnisServiceMonthlyUsd, savedPercent } from './prices.js';
 /** Everything a customer should know before trusting the numbers, in plain words. */
 export function buildNotes(manifest: LemnisManifest, estimate: ProjectSavingsEstimate): string[] {
   const notes = [
-    "LEMNIS prices (*) are estimates until an Akash provider bids. CPU, memory and disk assume twice the default prices in Akash's provider software.",
+    "LEMNIS prices are estimates until an Akash provider bids. CPU, memory and disk assume twice the default prices in Akash's provider software.",
     commitmentNote(estimate),
     ...sharedInstanceNotes(manifest),
   ];

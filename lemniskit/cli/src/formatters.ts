@@ -11,7 +11,7 @@ const MIN_WIDTHS = [14, 28, 12, 13, 8] as const;
 const RIGHT_ALIGNED = [false, false, true, true, true] as const;
 
 export function formatEstimateTable(est: ProjectSavingsEstimate): string {
-  const header = ['SERVICE', 'AWS BASELINE', 'AWS $/mo', 'LEMNIS $/mo*', 'SAVED'];
+  const header = ['SERVICE', 'AWS BASELINE', 'AWS $/mo', 'LEMNIS $/mo', 'SAVED'];
   const body: string[][] = est.services.map((svc) => [
     svc.service,
     svc.awsBaselineLabel,
