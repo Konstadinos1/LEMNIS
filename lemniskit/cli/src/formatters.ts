@@ -1,8 +1,6 @@
-import type { ProjectSavingsEstimate } from '@lemnis/sdk';
+import { type ProjectSavingsEstimate, formatUsd } from '@lemnis/sdk';
 
-export function formatUsd(amount: number): string {
-  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+const NO_SAVING = '—';
 
 function pad(text: string, width: number, right = false): string {
   const gap = ' '.repeat(Math.max(0, width - text.length));
@@ -13,19 +11,20 @@ const MIN_WIDTHS = [14, 28, 12, 13, 8] as const;
 const RIGHT_ALIGNED = [false, false, true, true, true] as const;
 
 export function formatEstimateTable(est: ProjectSavingsEstimate): string {
-  const header = ['SERVICE', 'AWS BASELINE', 'AWS $/mo', 'LEMNIS $/mo', 'SAVED'];
+  const header = ['SERVICE', 'AWS BASELINE', 'AWS $/mo', 'LEMNIS $/mo*', 'SAVED'];
   const body: string[][] = est.services.map((svc) => [
     svc.service,
     svc.awsBaselineLabel,
     formatUsd(svc.awsMonthlyUsd),
-    `${formatUsd(svc.lemnisMonthlyUsd)}${svc.confidence === 'estimate' ? '*' : ''}`,
+    formatUsd(svc.lemnisMonthlyUsd),
     `${svc.savedPercent}%`,
   ]);
   if (est.internetEgressGiB > 0) {
-    body.push(['egress', `${est.internetEgressGiB} GiB internet`, formatUsd(est.awsEgressMonthlyUsd), formatUsd(0), '100%']);
+    const saved = est.awsEgressMonthlyUsd > 0 ? '100%' : NO_SAVING;
+    body.push(['egress', `${est.internetEgressGiB} GiB internet`, formatUsd(est.awsEgressMonthlyUsd), formatUsd(0), saved]);
   }
   if (est.fromAwsGiB > 0) {
-    body.push(['from_aws', `${est.fromAwsGiB} GiB still paid to AWS`, formatUsd(0), formatUsd(est.fromAwsStillPaidToAwsUsd), '—']);
+    body.push(['from_aws', `${est.fromAwsGiB} GiB still paid to AWS`, formatUsd(0), formatUsd(est.fromAwsStillPaidToAwsUsd), NO_SAVING]);
   }
   const total = [
     'TOTAL',
@@ -44,7 +43,8 @@ export function formatEstimateTable(est: ProjectSavingsEstimate): string {
   const rule = '─'.repeat(widths.reduce((sum, w) => sum + w, 0) + widths.length - 1);
 
   const lines: string[] = [
-    `LEMNIS estimate vs AWS on-demand (us-east-1) · checked ${est.pricesCheckedAt} · markup ${est.markupPercent}%`,
+    `LEMNIS estimate vs AWS on-demand (us-east-1) · markup ${est.markupPercent}%`,
+    `AWS prices published ${est.awsPricesPublished} · Akash prices checked ${est.akashPricesCheckedAt}`,
     '',
     renderRow(header),
     rule,

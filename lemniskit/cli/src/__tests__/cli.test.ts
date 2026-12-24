@@ -29,7 +29,7 @@ describe('@lemnis/lemniskit CLI', () => {
     expect(table).toContain('TOTAL');
   });
 
-  it('never truncates a long AWS baseline label and keeps columns aligned', () => {
+  it('keeps every row aligned, including traffic, and never truncates a label', () => {
     const { manifest } = parseLemnisYaml(`
 version: "1"
 project: gpu-app
@@ -42,16 +42,27 @@ services:
   big:
     image: ghcr.io/acme/big:1.0.0
     cpu: 64
-    memory: 1Ti
+    memory: 512Gi
+    usage: { egress: 20Ti, from_aws: 5Ti }
 `);
     const est = estimateProjectSavings(manifest, 20);
     const table = formatEstimateTable(est);
     for (const svc of est.services) {
       expect(table).toContain(svc.awsBaselineLabel);
     }
-    const rows = table.split('\n').filter((line) => /^(SERVICE|infer|big|TOTAL) /.test(line));
-    const widths = new Set(rows.map((line) => line.length));
-    expect(widths.size).toBe(1);
+    const rows = table.split('\n').filter((line) => /^(SERVICE|infer|big|egress|from_aws|TOTAL) /.test(line));
+    expect(rows).toHaveLength(6);
+    expect(new Set(rows.map((line) => line.length)).size).toBe(1);
+  });
+
+  it('claims no saving on traffic that AWS does not charge for', () => {
+    const { manifest } = parseLemnisYaml(`
+project: small-app
+services:
+  api: { image: "ghcr.io/acme/api:1.0.0", cpu: 1, memory: 2Gi, usage: { egress: 50Gi } }
+`);
+    const egress = formatEstimateTable(estimateProjectSavings(manifest)).split('\n').find((line) => line.startsWith('egress'));
+    expect(egress).toMatch(/\$0\.00\s+\$0\.00\s+—$/);
   });
 
   it('reports a YAML syntax error on one line that names the file', async () => {
@@ -65,6 +76,48 @@ services:
     expect(message).toContain(badFile);
     expect(message).not.toContain('\n');
     expect(message).not.toContain('Invalid lemnis.yaml');
+  });
+
+  describe('when something is wrong', () => {
+    const run = async (...args: string[]) => {
+      const out = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await createCliProgram().parseAsync(['node', 'lemniskit', ...args]);
+      const text = (spy: typeof out) => spy.mock.calls.map((call) => String(call[0])).join('\n');
+      return { out: text(out), err: text(err) };
+    };
+    const starterFile = (): string => {
+      tempDir = mkdtempSync(join(tmpdir(), 'lemnis-cli-'));
+      const file = join(tempDir, 'lemnis.yaml');
+      writeFileSync(file, createStarterManifestYaml('shop'));
+      return file;
+    };
+
+    it('estimate --json reports errors as JSON too', async () => {
+      const { out } = await run('estimate', '--json', '-f', '/nonexistent/lemnis.yaml');
+      expect(process.exitCode).toBe(1);
+      expect(JSON.parse(out).error).toMatch(/not found/);
+    });
+
+    it('refuses a markup that is not a number instead of printing NaN', async () => {
+      const { out, err } = await run('estimate', '-m', 'lots', '-f', starterFile());
+      expect(process.exitCode).toBe(1);
+      expect(err).toMatch(/between 0% and 25%/);
+      expect(out).not.toMatch(/NaN/);
+    });
+
+    it('deploy never looks like it worked: it fails and says how to deploy today', async () => {
+      const { err } = await run('deploy', '-f', starterFile());
+      expect(process.exitCode).toBe(1);
+      expect(err).toMatch(/Nothing was deployed/);
+      expect(err).toMatch(/lemniskit sdl/);
+    });
+
+    it('deploy --dry-run shows the plan and succeeds', async () => {
+      const { out } = await run('deploy', '--dry-run', '-f', starterFile());
+      expect(process.exitCode).toBe(0);
+      expect(out).toMatch(/Deployment plan for shop/);
+    });
   });
 
   it('init writes a valid lemnis.yaml file on disk', async () => {
