@@ -32,6 +32,18 @@ describe('@lemnis/sdk — manifest schema & validation', () => {
     expect(() => createStarterManifestYaml('shop', { awsInstance: 'm5d.large' })).toThrow(/unknown AWS instance "m5d\.large"/);
   });
 
+  it.each([
+    ['Café Shop!', 'caf-shop'],
+    ['2026', '2026'],
+    ['true', 'true'],
+    ['1e5', '1e5'],
+    [`${'long-'.repeat(12)}abc-name`, `${'long-'.repeat(12)}abc`],
+    ['a', 'my-lemnis-app'],
+    ['---', 'my-lemnis-app'],
+  ])('turns the name "%s" into a project the parser accepts', (name, project) => {
+    expect(parseLemnisYaml(createStarterManifestYaml(name)).manifest.project).toBe(project);
+  });
+
   it('starts with the disk and traffic the customer already knows', () => {
     const yaml = createStarterManifestYaml('shop', { storageGiB: 250, egressGiB: 0, fromAwsGiB: 75 });
     const { api } = parseLemnisYaml(yaml).manifest.services;

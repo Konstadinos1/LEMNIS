@@ -5,6 +5,8 @@ import { GPU_MODELS } from '../pricing/catalog.js';
 
 const SIZE_PATTERN = /^(\d+(?:\.\d+)?)(Mi|Gi|Ti)$/i;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const MAX_SLUG_LENGTH = 63;
+const MIN_PROJECT_LENGTH = 2;
 // js-yaml merges `<<` keys for this tag; its JSON schema leaves the type out.
 const YAML_MERGE = new yaml.Type('tag:yaml.org,2002:merge', { kind: 'scalar', resolve: (data) => data === '<<' });
 const YAML_SCHEMA = yaml.JSON_SCHEMA.extend({ implicit: [YAML_MERGE] });
@@ -92,7 +94,7 @@ const ServiceSchema = z.object({
 
 export const LemnisManifestSchema = z.object({
   version: z.enum(['1', '1.0'], { error: 'use "1"' }).default('1'),
-  project: z.string().min(2).regex(SLUG_PATTERN, 'Project name must be 2-63 lowercase alphanumeric chars or hyphens'),
+  project: z.string().min(MIN_PROJECT_LENGTH).regex(SLUG_PATTERN, 'Project name must be 2-63 lowercase alphanumeric chars or hyphens'),
   region: z.string().min(2).max(32).optional(),
   services: z.record(
     z.string().regex(SLUG_PATTERN, 'Service name must be a lowercase slug'),
@@ -266,13 +268,8 @@ export function createStarterManifestYaml(
   const size = today === FARGATE ? STARTER_FARGATE_SIZE : findAwsInstance(today);
   if (!size) throw new Error(unknownInstanceMessage(awsInstance));
   const memory = Number.isInteger(size.memoryGiB) ? `${size.memoryGiB}Gi` : `${size.memoryGiB * 1024}Mi`;
-  const safeName = projectName
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'my-lemnis-app';
-
   return `version: "1"
-project: ${safeName}
+project: ${starterProjectName(projectName)}
 region: us-east
 services:
   api:
@@ -291,6 +288,17 @@ ${withComment(`      aws: ${today}`, 'what it runs on now, or "fargate"; remove 
 ${withComment(`      egress: ${egressGiB}Gi`, 'monthly traffic to the internet')}
 ${withComment(`      from_aws: ${fromAwsGiB}Gi`, 'monthly data it still reads from AWS (RDS, S3)')}
 `;
+}
+
+function starterProjectName(raw: string): string {
+  const slug = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, MAX_SLUG_LENGTH)
+    .replace(/-+$/, '');
+  // dump() adds the quotes a name like 2026 or true needs to stay text.
+  return yaml.dump(slug.length >= MIN_PROJECT_LENGTH ? slug : 'my-lemnis-app').trim();
 }
 
 function withComment(line: string, comment: string): string {
