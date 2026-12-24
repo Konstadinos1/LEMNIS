@@ -119,7 +119,7 @@ export const PROTOCOL_28_CANISTERS: readonly CanisterSpec[] = [
     ],
     rules: [
       'Only approved programs can charge an account, and anyone can look up which ones',
-      'The same usage report is never charged twice',
+      'The same usage report is never charged twice, and the same payment never credited twice',
       'The markup cannot go above 25%',
       'Only the account owner and the operator can see a balance',
     ],

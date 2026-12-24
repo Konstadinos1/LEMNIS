@@ -21,6 +21,7 @@ Q1 ─────────────► Q2 ──────────�
 - [x] Whitepaper v3.2: every price has a source, and plans are kept apart from what exists
 
 ### Before the first customers
+- [ ] `compute` stores everything a container needs (ports, environment, command, GPU model) and tells the bridge what is waiting
 - [ ] `akash-bridge` connected to Akash
 - [ ] A real container on Akash with a public HTTPS address
 - [ ] Sign-in with Internet Identity, and the console on the live canisters instead of sample data

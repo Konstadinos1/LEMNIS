@@ -389,7 +389,7 @@ highest provider bid = maxHourlyMicroUsd / (1 + markupBps / 10000)
 
 ## 6.5 ICP-to-Akash Bridge & Chain-Key Path
 
-*Designed, not built. The canister methods it needs (`transitionDeployment()` and `recordUsage()`) exist and are tested.*
+*Designed, not built. `compute` and `billing` already accept its reports (`transitionDeployment()` and `recordUsage()`). `compute` still lacks two things it needs: a list of the deployments that wait for it, and the ports, environment, command and GPU model of each service.*
 
 A canister cannot open mTLS connections to Akash providers, and a private key in canister memory could be read by node operators. LEMNIS therefore plans a bridge in two phases:
 
