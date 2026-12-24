@@ -3,7 +3,7 @@
 ## Overview
 
 LEMNIS follows a **progressive decentralization** model:
-1. **MVP Phase:** Protocol 28 canisters are operated by documented controller principals with transparent, auditable on-chain guardrails (e.g., `billing.listAuthorizedChargers()` is public; platform markup is hard-capped at **25% / 2500 bps** in code).
+1. **MVP Phase (from launch):** The operator controls the Protocol 28 canisters and publishes which principals do. Anyone can check who may charge accounts (`billing.listAuthorizedChargers()`), and the code caps the markup at **25% / 2500 bps**. The operator can still replace that code, so this phase rests on trust.
 2. **Post-PMF DAO Phase:** Canister controller authority transitions to an **ICP Service Nervous System (SNS)** DAO, ensuring protocol upgrades require verified on-chain neuron consensus.
 
 ## SNS DAO Structure (Post-PMF)
