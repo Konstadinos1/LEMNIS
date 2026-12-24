@@ -1,9 +1,13 @@
 import yaml from 'js-yaml';
 import { z } from 'zod';
-import { AWS_X86_INSTANCES } from '../pricing/catalog.js';
+import { FARGATE, findAwsInstance, unknownInstanceMessage } from '../pricing/aws-instances.js';
+import { GPU_MODELS } from '../pricing/catalog.js';
 
 const SIZE_PATTERN = /^(\d+(?:\.\d+)?)(Mi|Gi|Ti)$/i;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+// js-yaml merges `<<` keys for this tag; its JSON schema leaves the type out.
+const YAML_MERGE = new yaml.Type('tag:yaml.org,2002:merge', { kind: 'scalar', resolve: (data) => data === '<<' });
+const YAML_SCHEMA = yaml.JSON_SCHEMA.extend({ implicit: [YAML_MERGE] });
 const SUSPICIOUS_SECRET_KEY = /(SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE_KEY|API_KEY|DATABASE_URL|AUTH_KEY)/i;
 
 /** Convert Kubernetes-style byte size string (e.g. "512Mi", "8Gi", "1Ti") into MiB. */
@@ -19,19 +23,49 @@ export function parseSizeToMiB(raw: string): number {
   return Math.round(value * 1024 * 1024);
 }
 
+/** Limits in protocol-28/compute/main.mo, so `validate` never accepts what the canister refuses. */
+export const SERVICE_LIMITS = {
+  minCpu: 0.1,
+  maxCpu: 64,
+  minMemoryMiB: 128,
+  maxMemoryMiB: 512 * 1024,
+  maxStorageMiB: 2 * 1024 * 1024,
+  maxGpus: 8,
+} as const;
+
 const SizeSchema = z.string().refine((val) => SIZE_PATTERN.test(val.trim()), {
   message: 'Expected size with unit Mi, Gi, or Ti (e.g. "8Gi", "512Mi")',
 });
+
+const sizeBetween = (minMiB: number, maxMiB: number, message: string) =>
+  SizeSchema.refine((val) => {
+    if (!SIZE_PATTERN.test(val.trim())) return true; // reported by SizeSchema
+    const mib = parseSizeToMiB(val);
+    return mib >= minMiB && mib <= maxMiB;
+  }, { message });
+
+const MemorySchema = sizeBetween(SERVICE_LIMITS.minMemoryMiB, SERVICE_LIMITS.maxMemoryMiB, 'must be between 128Mi and 512Gi');
+const StorageSchema = sizeBetween(0, SERVICE_LIMITS.maxStorageMiB, 'must be at most 2Ti');
 
 const ExposeSchema = z.object({
   port: z.number().int().min(1).max(65535),
   as: z.number().int().min(1).max(65535).optional(),
   to: z.array(z.string().min(1)).optional(),
-}).strict();
+}).strict().superRefine((rule, ctx) => {
+  // Publishing a port by default would put, say, a database on the internet by accident.
+  if (rule.as === undefined && !rule.to?.length) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `port ${rule.port} needs "as" to publish it on the internet (as: 80) or "to" to share it with your own services (to: [api])`,
+    });
+  }
+});
 
 const GpuSchema = z.object({
-  model: z.enum(['h100', 'a100', 'l40s']),
-  count: z.number().int().min(1).max(8),
+  model: z.enum(GPU_MODELS, {
+    message: `use ${GPU_MODELS.join(' or ')}. Other GPUs have no published Akash price to check a saving against yet`,
+  }),
+  count: z.number().int().min(1).max(SERVICE_LIMITS.maxGpus),
 }).strict();
 
 const UsageSchema = z.object({
@@ -41,9 +75,9 @@ const UsageSchema = z.object({
 
 const ServiceSchema = z.object({
   image: z.string().min(3).max(256),
-  cpu: z.number().min(0.1).max(64),
-  memory: SizeSchema,
-  storage: SizeSchema.default('10Gi'),
+  cpu: z.number().min(SERVICE_LIMITS.minCpu).max(SERVICE_LIMITS.maxCpu),
+  memory: MemorySchema,
+  storage: StorageSchema.default('10Gi'),
   gpu: GpuSchema.optional(),
   expose: z.array(ExposeSchema).default([]),
   env: z.record(z.string(), z.string()).default({}),
@@ -56,7 +90,7 @@ const ServiceSchema = z.object({
 
 export const LemnisManifestSchema = z.object({
   version: z.union([z.literal('1'), z.literal('1.0')]).default('1'),
-  project: z.string().regex(SLUG_PATTERN, 'Project name must be 2-63 lowercase alphanumeric chars or hyphens'),
+  project: z.string().min(2).regex(SLUG_PATTERN, 'Project name must be 2-63 lowercase alphanumeric chars or hyphens'),
   region: z.string().min(2).max(32).optional(),
   services: z.record(
     z.string().regex(SLUG_PATTERN, 'Service name must be a lowercase slug'),
@@ -72,6 +106,10 @@ export const LemnisManifestSchema = z.object({
     svc.expose.forEach((port, portIndex) => {
       for (const target of port.to ?? []) {
         const path = ['services', serviceName, 'expose', portIndex, 'to'];
+        if (target === serviceName) {
+          ctx.addIssue({ code: 'custom', path, message: 'a service cannot list itself; name the services that need this port' });
+          continue;
+        }
         const targetSvc = Object.hasOwn(manifest.services, target) ? manifest.services[target] : undefined;
         if (!targetSvc) {
           ctx.addIssue({ code: 'custom', path, message: `"${target}" is not a service in this manifest` });
@@ -86,8 +124,6 @@ export const LemnisManifestSchema = z.object({
     });
   }
 });
-
-const KNOWN_TODAY_AWS = new Set(['fargate', ...AWS_X86_INSTANCES.map((inst) => inst.id)]);
 
 // Checked at parse time so `validate` agrees with `estimate`: a guessed baseline
 // would misstate what the customer pays AWS today.
@@ -106,13 +142,8 @@ function checkTodayAws(
     });
     return;
   }
-  const requested = svc.today.aws.toLowerCase().trim();
-  if (!KNOWN_TODAY_AWS.has(requested)) {
-    ctx.addIssue({
-      code: 'custom',
-      path,
-      message: `unknown AWS instance "${svc.today.aws}". Use one of: ${[...KNOWN_TODAY_AWS].join(', ')}, or remove today.aws to compare against a matched x86 instance`,
-    });
+  if (svc.today.aws.toLowerCase().trim() !== FARGATE && !findAwsInstance(svc.today.aws)) {
+    ctx.addIssue({ code: 'custom', path, message: unknownInstanceMessage(svc.today.aws) });
   }
 }
 
@@ -131,7 +162,7 @@ export interface ManifestParseResult {
 export function parseLemnisYaml(yamlContent: string): ManifestParseResult {
   let raw: unknown;
   try {
-    raw = yaml.load(yamlContent, { schema: yaml.JSON_SCHEMA });
+    raw = withoutExtensions(yaml.load(yamlContent, { schema: YAML_SCHEMA }));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     throw new Error(`YAML syntax error: ${msg}`);
@@ -149,11 +180,22 @@ export function parseLemnisYaml(yamlContent: string): ManifestParseResult {
   return { manifest: parsed.data, warnings };
 }
 
+/** Drop top-level `x-…` sections, which Compose files use to hold shared YAML anchors. */
+function withoutExtensions(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw;
+  return Object.fromEntries(Object.entries(raw).filter(([key]) => !key.startsWith('x-')));
+}
+
 function collectManifestWarnings(manifest: LemnisManifest): string[] {
   const warnings: string[] = [];
   for (const [serviceName, svc] of Object.entries(manifest.services)) {
     if (svc.image.endsWith(':latest') || !svc.image.includes(':')) {
       warnings.push(`Service "${serviceName}" uses an unpinned image tag ("${svc.image}"). Pin an explicit version tag or digest.`);
+    }
+    if (svc.today && findAwsInstance(svc.today.aws)?.arm) {
+      warnings.push(
+        `Service "${serviceName}" runs on ${svc.today.aws} today, which is ARM. Akash providers run x86, so publish a linux/amd64 image first.`,
+      );
     }
     for (const envKey of Object.keys(svc.env)) {
       if (SUSPICIOUS_SECRET_KEY.test(envKey)) {
@@ -171,7 +213,16 @@ function collectManifestWarnings(manifest: LemnisManifest): string[] {
   return warnings;
 }
 
-export function createStarterManifestYaml(projectName: string): string {
+const STARTER_INSTANCE = 'm7i.large';
+/** Fargate has no instance size to copy. */
+const STARTER_FARGATE_SIZE = { vcpu: 2, memoryGiB: 8 };
+
+/** A commented lemnis.yaml sized like the AWS instance the customer runs today. */
+export function createStarterManifestYaml(projectName: string, awsInstance = STARTER_INSTANCE): string {
+  const today = awsInstance.toLowerCase().trim();
+  const size = today === FARGATE ? STARTER_FARGATE_SIZE : findAwsInstance(today);
+  if (!size) throw new Error(unknownInstanceMessage(awsInstance));
+  const memory = Number.isInteger(size.memoryGiB) ? `${size.memoryGiB}Gi` : `${size.memoryGiB * 1024}Mi`;
   const safeName = projectName
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
@@ -182,20 +233,24 @@ project: ${safeName}
 region: us-east
 services:
   api:
-    image: ghcr.io/lemnis-cloud/demo-api:1.2.0
-    cpu: 2
-    memory: 8Gi
+${withComment('    image: nginx:1.27', 'your container image')}
+    cpu: ${size.vcpu}
+    memory: ${memory}
     storage: 20Gi
     expose:
-      - port: 8080
-        as: 80
-    env:
-      NODE_ENV: production
+${withComment('      - port: 80', 'the port your container listens on')}
+${withComment('        as: 80', 'publish it on the internet')}
+${withComment('    env:', 'never put passwords or keys here')}
       LOG_LEVEL: info
     today:
-      aws: m7i.large
+${withComment(`      aws: ${today}`, 'what it runs on now, or "fargate"; remove if unsure')}
     usage:
-      egress: 500Gi
-      from_aws: 50Gi
+${withComment('      egress: 500Gi', 'monthly traffic to the internet')}
+${withComment('      from_aws: 50Gi', 'monthly data it still reads from AWS (RDS, S3)')}
 `;
+}
+
+function withComment(line: string, comment: string): string {
+  const COMMENT_COLUMN = 31;
+  return `${line.padEnd(COMMENT_COLUMN)}# ${comment}`;
 }

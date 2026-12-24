@@ -1,5 +1,6 @@
 import type { Principal } from '@icp-sdk/core/principal';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { SERVICE_LIMITS } from '../../../lemniskit/sdk/src/schema/manifest';
 import type { TestCanister } from './ic-host';
 import { ANONYMOUS_REJECTED, admin, alice, anonymous, bridge, compiledWasm, deploy, mallory, ok, refused } from './helpers';
 
@@ -160,6 +161,22 @@ describe('limits', () => {
     ['Region', { region: ['x'.repeat(33)] }],
   ])('refuses an out-of-range %s', (field, overrides) => {
     expect(refused(compute, 'requestDeployment', [request(overrides)], alice)).toMatch(new RegExp(field));
+  });
+
+  it('are the ones lemnis.yaml is checked against, so a valid file is never refused here', () => {
+    const { minCpu, maxCpu, minMemoryMiB, maxMemoryMiB, maxStorageMiB, maxGpus } = SERVICE_LIMITS;
+    const ranges = [
+      ['cpuMilli', minCpu * 1_000, maxCpu * 1_000],
+      ['memoryMiB', minMemoryMiB, maxMemoryMiB],
+      ['storageMiB', 0, maxStorageMiB],
+      ['gpuCount', 0, maxGpus],
+    ] as const;
+    for (const [field, min, max] of ranges) {
+      create({ [field]: BigInt(min) });
+      create({ [field]: BigInt(max) });
+      refused(compute, 'requestDeployment', [request({ [field]: BigInt(max) + 1n })], alice);
+      if (min > 0) refused(compute, 'requestDeployment', [request({ [field]: BigInt(min) - 1n })], alice);
+    }
   });
 
   it('keeps a bounded history per customer and never drops a live deployment', () => {

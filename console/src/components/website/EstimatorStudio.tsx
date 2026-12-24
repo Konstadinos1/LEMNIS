@@ -229,8 +229,7 @@ export function EstimatorStudio({ initialYaml, onSendToConsole }: EstimatorStudi
                         <td style={{ fontSize: 12.5 }}>{line.awsBaselineLabel}</td>
                         <td className="num">{formatUsd(line.awsMonthlyUsd)}</td>
                         <td className="num">
-                          {formatUsd(line.lemnisMonthlyUsd)}
-                          {line.confidence === 'estimate' ? '*' : ''}
+                          {formatUsd(line.lemnisMonthlyUsd)}*
                         </td>
                         <td className="num" style={{ color: 'var(--ink-muted)' }}>
                           ≤ {formatUsd(line.bidCapMonthlyUsd)}
@@ -271,7 +270,7 @@ export function EstimatorStudio({ initialYaml, onSendToConsole }: EstimatorStudi
               {analysis.estimate.notes.length > 0 && (
                 <div className="callout callout-neutral">
                   <div className="stack-sm" style={{ gap: 6, fontSize: 12.5 }}>
-                    <strong>Honesty Disclosures (prices checked {analysis.estimate.pricesCheckedAt})</strong>
+                    <strong>Honesty Disclosures (prices checked {analysis.estimate.akashPricesCheckedAt})</strong>
                     {analysis.estimate.notes.map((n) => (
                       <div key={n}>• {n}</div>
                     ))}

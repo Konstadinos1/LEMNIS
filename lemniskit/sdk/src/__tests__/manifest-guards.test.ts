@@ -70,12 +70,58 @@ services:
     expect(() => parseLemnisYaml(yaml)).not.toThrow();
   });
 
+  it('refuses a port that says neither who may reach it nor that it is public', () => {
+    for (const rule of ['port: 5432', 'port: 5432\n        to: []']) {
+      const yaml = manifestWith(`    expose:\n      - ${rule}\n`);
+      expect(() => parseLemnisYaml(yaml)).toThrow(/services\.web\.expose\.0.*port 5432.*"as".*"to"/);
+    }
+  });
+
+  it.each([
+    ['memory: 64Mi', /services\.web\.memory: must be between 128Mi and 512Gi/],
+    ['memory: 1Ti', /services\.web\.memory: must be between 128Mi and 512Gi/],
+    ['memory: 2Gi, storage: 3Ti', /services\.web\.storage: must be at most 2Ti/],
+  ])('refuses a size the compute canister would refuse: %s', (size, reason) => {
+    const yaml = `project: size-app\nservices:\n  web: { image: "nginx:1.27", cpu: 1, ${size} }\n`;
+    expect(() => parseLemnisYaml(yaml)).toThrow(reason);
+  });
+
+  it('refuses a service that exposes a port to itself', () => {
+    const yaml = manifestWith('    expose:\n      - port: 80\n        to: [web]\n');
+    expect(() => parseLemnisYaml(yaml)).toThrow(/services\.web\.expose\.0\.to.*cannot list itself/);
+  });
+
+  it('accepts Compose-style x- sections with anchors and merges', () => {
+    const { manifest } = parseLemnisYaml(`
+project: compose-app
+x-defaults: &defaults
+  cpu: 1
+  memory: 2Gi
+  env: { LOG_LEVEL: info }
+services:
+  api: { <<: *defaults, image: "ghcr.io/acme/api:1.0.0" }
+  worker: { <<: *defaults, image: "ghcr.io/acme/worker:1.0.0", cpu: 2 }
+`);
+    expect(manifest.services.api).toMatchObject({ cpu: 1, memory: '2Gi', env: { LOG_LEVEL: 'info' } });
+    expect(manifest.services.worker.cpu).toBe(2);
+  });
+
+  it('says why a GPU without a checkable Akash price is not offered', () => {
+    const yaml = manifestWith('    gpu: { model: l40s, count: 1 }\n');
+    expect(() => parseLemnisYaml(yaml)).toThrow(/services\.web\.gpu\.model: use h100 or a100.*no published Akash price/);
+  });
+
+  it('warns that Akash runs x86 when the service is on Graviton today', () => {
+    const { warnings } = parseLemnisYaml(manifestWith('    today:\n      aws: m7g.large\n'));
+    expect(warnings.join('\n')).toMatch(/"web".*m7g\.large.*ARM.*linux\/amd64/);
+  });
+
   it('estimator backstop refuses an unknown today.aws instead of substituting a match', () => {
     // The schema rejects this first; build the object directly to exercise the estimator's own guard.
     const { manifest } = parseLemnisYaml(manifestWith('    today:\n      aws: t3a.large\n'));
     manifest.services.web.today = { aws: 'm9z.mega' };
     expect(() => estimateProjectSavings(manifest, 20)).toThrow(
-      /service "web": unknown AWS instance "m9z\.mega" in today\.aws/,
+      /service "web": unknown AWS instance "m9z\.mega"/,
     );
   });
 
@@ -89,8 +135,8 @@ services:
 
 describe('@lemnis/sdk — today.aws checked at parse time', () => {
   it('validate (parse) rejects an unknown today.aws with its path and a way forward', () => {
-    expect(() => parseLemnisYaml(manifestWith('    today:\n      aws: m5.large\n'))).toThrow(
-      /services\.web\.today\.aws: unknown AWS instance "m5\.large".*remove today\.aws to compare against a matched x86 instance/,
+    expect(() => parseLemnisYaml(manifestWith('    today:\n      aws: m5d.large\n'))).toThrow(
+      /services\.web\.today\.aws: unknown AWS instance "m5d\.large".*Did you mean m5\.large.*Remove today\.aws to compare against the cheapest instance that fits/,
     );
   });
 

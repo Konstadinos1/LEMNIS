@@ -89,7 +89,7 @@ describe('Shipped manifest presets', () => {
 
   it('deploying a manifest with an unknown today.aws returns an error instead of throwing', () => {
     const state = createInitialProtocol28State();
-    const yaml = 'version: "1"\nproject: bad-app\nservices:\n  web:\n    image: nginx:1.27\n    cpu: 1\n    memory: 2Gi\n    today:\n      aws: m5.large\n';
+    const yaml = 'version: "1"\nproject: bad-app\nservices:\n  web:\n    image: nginx:1.27\n    cpu: 1\n    memory: 2Gi\n    today:\n      aws: m5d.large\n';
     const result = opDeployFromManifest(state, DEMO_PERSONAS[0], yaml);
     expect(result.ok).toBe(false);
   });

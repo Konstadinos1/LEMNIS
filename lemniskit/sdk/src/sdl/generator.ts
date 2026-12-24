@@ -1,11 +1,10 @@
 import yaml from 'js-yaml';
 import { estimateProjectSavings } from '../estimator/estimator.js';
-import { DEFAULT_MARKUP_PERCENT, HOURS_PER_MONTH } from '../pricing/catalog.js';
+import { DEFAULT_MARKUP_PERCENT, GPU_CATALOG, HOURS_PER_MONTH, MICRO_USD_PER_USD } from '../pricing/catalog.js';
 import { type LemnisManifest, type ServiceManifest, parseSizeToMiB } from '../schema/manifest.js';
 
 // Akash blocks average ~6 seconds -> ~600 blocks/hour -> ~438,000 blocks/month.
 const AKASH_BLOCKS_PER_HOUR = 600;
-const MICRO_UUSD_PER_USD = 1_000_000;
 
 interface SdlExposeEntry {
   port: number;
@@ -22,7 +21,6 @@ export function generateAkashSdl(
   markupPercent: number = DEFAULT_MARKUP_PERCENT,
 ): string {
   const estimate = estimateProjectSavings(manifest, markupPercent);
-  const capByService = new Map(estimate.services.map((line) => [line.service, line.bidCapHourlyUsd]));
   const markupFactor = 1 + markupPercent / 100;
 
   const services: Record<string, unknown> = {};
@@ -30,18 +28,18 @@ export function generateAkashSdl(
   const placementGroups = new Map<string, Record<string, { denom: string; amount: number }>>();
   const deployment: Record<string, Record<string, { profile: string; count: number }>> = {};
 
-  for (const name of Object.keys(manifest.services).sort()) {
+  const lines = [...estimate.services].sort((a, b) => (a.service < b.service ? -1 : 1));
+  for (const { service: name, bidCapHourlyUsd } of lines) {
     const svc = manifest.services[name];
     services[name] = buildSdlService(svc);
     computeProfiles[name] = buildComputeProfile(svc);
 
-    const customerHourlyCap = capByService.get(name) ?? 0.05;
-    const providerHourlyCapUsd = customerHourlyCap / markupFactor;
-    const uusdPerBlock = Math.max(1, Math.floor((providerHourlyCapUsd * MICRO_UUSD_PER_USD) / AKASH_BLOCKS_PER_HOUR));
+    const providerHourlyCapUsd = bidCapHourlyUsd / markupFactor;
+    const uactPerBlock = Math.max(1, Math.floor((providerHourlyCapUsd * MICRO_USD_PER_USD) / AKASH_BLOCKS_PER_HOUR));
 
     const group = svc.placement;
     const pricingMap = placementGroups.get(group) ?? {};
-    pricingMap[name] = { denom: 'uact', amount: uusdPerBlock };
+    pricingMap[name] = { denom: 'uact', amount: uactPerBlock };
     placementGroups.set(group, pricingMap);
 
     deployment[name] = {
@@ -81,25 +79,12 @@ export function generateAkashSdl(
 }
 
 function buildSdlService(svc: ServiceManifest): Record<string, unknown> {
-  const expose: SdlExposeEntry[] = svc.expose.map((rule) => {
-    const targets: Array<{ global?: boolean; service?: string }> = [];
-    if (rule.as !== undefined) {
-      targets.push({ global: true });
-    }
-    if (rule.to) {
-      for (const peer of rule.to) {
-        targets.push({ service: peer });
-      }
-    }
-    if (targets.length === 0) {
-      targets.push({ global: true });
-    }
-    return {
-      port: rule.port,
-      ...(rule.as !== undefined ? { as: rule.as } : {}),
-      to: targets,
-    };
-  });
+  const expose: SdlExposeEntry[] = svc.expose.map((rule) => ({
+    port: rule.port,
+    ...(rule.as !== undefined ? { as: rule.as } : {}),
+    // Naming services keeps a port private, whatever "as" says.
+    to: rule.to?.length ? rule.to.map((peer) => ({ service: peer })) : [{ global: true }],
+  }));
 
   const envList = Object.entries(svc.env)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -124,11 +109,12 @@ function buildComputeProfile(svc: ServiceManifest): Record<string, unknown> {
   };
 
   if (svc.gpu) {
+    const { sdlMemory } = GPU_CATALOG[svc.gpu.model];
     resources.gpu = {
       units: svc.gpu.count,
       attributes: {
         vendor: {
-          nvidia: [{ model: svc.gpu.model }],
+          nvidia: [{ model: svc.gpu.model, ...(sdlMemory ? { ram: sdlMemory } : {}) }],
         },
       },
     };

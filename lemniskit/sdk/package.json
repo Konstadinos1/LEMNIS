@@ -14,7 +14,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prices:refresh": "node scripts/refresh-aws-prices.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {
