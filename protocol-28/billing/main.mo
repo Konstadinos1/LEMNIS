@@ -61,7 +61,7 @@ persistent actor Billing {
     transient let DEFAULT_CYCLES_PER_ICP : Nat = 1_000_000_000_000;          // 1T cycles baseline
     transient let DEFAULT_MICRO_USD_PER_TRILLION_CYCLES : Nat = 1_370_000;   // ~$1.37 per 1T cycles (1 XDR), as in the SDK
     transient let DEFAULT_MARKUP_BPS : Nat = 2_000;                          // 20.00%
-    transient let MAX_MARKUP_BPS : Nat = 2_500;                              // 25.00% ceiling protects >50% savings
+    transient let MAX_MARKUP_BPS : Nat = 2_500;                              // 25.00%; the saving itself is protected by the price limit in compute
     transient let BPS_DENOMINATOR : Nat = 10_000;
     transient let MAX_USAGE_HISTORY_PER_USER : Nat = 1_000;
     transient let MAX_KEY_LEN : Nat = 128;
@@ -75,6 +75,8 @@ persistent actor Billing {
     transient let ERR_ANONYMOUS_CHARGER : Text = "The anonymous principal cannot be an authorized charger";
     transient let ERR_INSUFFICIENT_BALANCE : Text = "Insufficient balance";
     transient let ERR_MARKUP_TOO_HIGH : Text = "Markup cannot exceed 2500 bps (25%)";
+    transient let ERR_INVALID_REFERENCE : Text = "Payment reference must be 1-128 characters";
+    transient let ERR_ALREADY_CREDITED : Text = "This payment was already credited";
 
     // Map operations (transient: function records are non-stable).
     transient let principalOps = Map.Make<Principal>(Principal.compare);
@@ -87,6 +89,8 @@ persistent actor Billing {
     // Idempotency registry preventing duplicate charges on retry.
     var recordedUsageKeys : Map.Map<Text, UsageRecord> = textOps.empty();
     var userUsageHistory : Map.Map<Principal, [UsageRecord]> = principalOps.empty();
+    // References of payments that were credited, so that a retry cannot add the money twice.
+    var creditedReferences : Map.Map<Text, ()> = textOps.empty();
     var markupBps : Nat = DEFAULT_MARKUP_BPS;
     var cyclesPerICP : Nat = DEFAULT_CYCLES_PER_ICP;
     var microUsdPerTrillionCycles : Nat = DEFAULT_MICRO_USD_PER_TRILLION_CYCLES;
@@ -220,7 +224,7 @@ persistent actor Billing {
     public shared(msg) func grantCredits(
         user: Principal,
         amountMicroUsd: Nat,
-        _referenceNote: Text
+        paymentReference: Text
     ) : async Result.Result<Account, Text> {
         if (not Principal.isController(msg.caller)) {
             return #err(ERR_NOT_CONTROLLER);
@@ -230,6 +234,12 @@ persistent actor Billing {
         };
         if (amountMicroUsd == 0) {
             return #err(ERR_ZERO_AMOUNT);
+        };
+        if (paymentReference.size() == 0 or paymentReference.size() > MAX_KEY_LEN) {
+            return #err(ERR_INVALID_REFERENCE);
+        };
+        if (textOps.contains(creditedReferences, paymentReference)) {
+            return #err(ERR_ALREADY_CREDITED);
         };
         let existing = switch (principalOps.get(accounts, user)) {
             case (?acc) { acc };
@@ -241,6 +251,7 @@ persistent actor Billing {
             grantedMicroUsd = existing.grantedMicroUsd + amountMicroUsd;
         };
         accounts := principalOps.put(accounts, user, updated);
+        creditedReferences := textOps.put(creditedReferences, paymentReference, ());
         #ok(updated)
     };
 

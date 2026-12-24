@@ -62,6 +62,21 @@ describe('who may move money', () => {
     expect(refused(billing, 'addAuthorizedCharger', [anonymous], admin)).toMatch(/anonymous/i);
   });
 
+  it('credits a payment once, even when the admin sends it again', () => {
+    ok(billing, 'grantCredits', [alice, 10n * USD, 'invoice 1'], admin);
+    expect(refused(billing, 'grantCredits', [alice, 10n * USD, 'invoice 1'], admin)).toMatch(/already credited/);
+    expect(account()?.creditsMicroUsd).toBe(10n * USD);
+    ok(billing, 'grantCredits', [alice, 5n * USD, 'invoice 2'], admin);
+    expect(account()?.creditsMicroUsd).toBe(15n * USD);
+  });
+
+  it('refuses credit that names no payment', () => {
+    for (const reference of ['', 'x'.repeat(129)]) {
+      expect(refused(billing, 'grantCredits', [alice, USD, reference], admin)).toMatch(/payment reference/i);
+    }
+    expect(account()).toBeUndefined();
+  });
+
   it('a balance is visible to its owner and admins only', () => {
     billing.call('deposit', [], { caller: alice, cycles: 500n });
     expect(refused(billing, 'getBalance', [alice], mallory)).toBe('Not authorized');
@@ -119,4 +134,5 @@ it('keeps balances, credits and replay protection across an upgrade', () => {
 
   expect(account()).toMatchObject({ balance: 500n, creditsMicroUsd: 8_800_000n });
   expect(ok<Usage>(billing, 'recordUsage', ['dep-0#1', alice, 'api', USD, 3n * USD], bridge).duplicate).toBe(true);
+  expect(refused(billing, 'grantCredits', [alice, 10n * USD, 'invoice 1'], admin)).toMatch(/already credited/);
 });
