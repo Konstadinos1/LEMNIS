@@ -55,6 +55,8 @@ persistent actor Compute {
         region: ?Text;
         awsHourlyMicroUsd: Nat;
         maxHourlyMicroUsd: Nat;
+        // The customer explicitly allows a price above half the AWS price.
+        acceptSmallerSaving: Bool;
     };
 
     public type Deployment = {
@@ -70,6 +72,7 @@ persistent actor Compute {
         region: ?Text;
         awsHourlyMicroUsd: Nat;
         maxHourlyMicroUsd: Nat;
+        acceptSmallerSaving: Bool;
         actualHourlyMicroUsd: ?Nat;
         providerUri: ?Text;
         dseq: ?Text;
@@ -94,6 +97,12 @@ persistent actor Compute {
     transient let MAX_STORAGE_MIB : Nat = 2_097_152;         // 2 TiB
     transient let MAX_GPU_COUNT : Nat = 8;
     transient let MAX_TEXT_LEN : Nat = 256;
+    transient let MAX_REGION_LEN : Nat = 32;
+    // The savings promise: a price limit may be at most 1/2 of the AWS price.
+    transient let PROMISED_AWS_DIVISOR : Nat = 2;
+    // Finished records kept per owner. Opening and closing costs a caller nothing,
+    // so without a limit anyone could fill the canister's memory.
+    transient let MAX_FINISHED_PER_OWNER : Nat = 100;
 
     transient let ERR_ANONYMOUS : Text = "Anonymous principal is not permitted";
     transient let ERR_NOT_AUTHORIZED : Text = "Not authorized";
@@ -102,6 +111,9 @@ persistent actor Compute {
     transient let ERR_DEPLOYMENT_NOT_FOUND : Text = "Deployment not found";
     transient let ERR_INVALID_MEMORY : Text = "Memory must be between 64 MiB and 64 GiB";
     transient let ERR_QUOTA_EXCEEDED : Text = "Active resource quota exceeded";
+    transient let ERR_NO_AWS_PRICE : Text = "An Akash deployment needs the AWS price it is compared against";
+    transient let ERR_CAP_ABOVE_PROMISE : Text = "Price limit is above half the AWS price; set acceptSmallerSaving to allow it";
+    transient let ERR_NO_LEASE_PRICE : Text = "An active deployment needs its hourly price";
 
     // Map operations (transient: function records are non-stable).
     transient let textOps = Map.Make<Text>(Text.compare);
@@ -149,6 +161,80 @@ persistent actor Compute {
         count
     };
 
+    func isFinished(state: DeploymentState) : Bool {
+        switch (state) {
+            case (#closed or #failed) { true };
+            case _ { false };
+        }
+    };
+
+    // Forget the owner's oldest finished deployment once the history is full.
+    func trimFinishedDeployments(owner: Principal) {
+        var count : Nat = 0;
+        var oldest : ?Deployment = null;
+        for ((_, dep) in textOps.entries(deployments)) {
+            if (Principal.equal(dep.owner, owner) and isFinished(dep.state)) {
+                count += 1;
+                oldest := switch (oldest) {
+                    case (?seen) { if (dep.createdAt < seen.createdAt) { ?dep } else { ?seen } };
+                    case null { ?dep };
+                };
+            };
+        };
+        if (count >= MAX_FINISHED_PER_OWNER) {
+            switch (oldest) {
+                case (?dep) { deployments := textOps.delete(deployments, dep.id) };
+                case null {};
+            };
+        };
+    };
+
+    // Forget the owner's oldest terminated instance once the history is full.
+    func trimTerminatedInstances(owner: Principal) {
+        var count : Nat = 0;
+        var oldest : ?ComputeInstance = null;
+        for ((_, inst) in textOps.entries(instances)) {
+            if (Principal.equal(inst.owner, owner) and inst.status == #terminated) {
+                count += 1;
+                oldest := switch (oldest) {
+                    case (?seen) { if (inst.createdAt < seen.createdAt) { ?inst } else { ?seen } };
+                    case null { ?inst };
+                };
+            };
+        };
+        if (count >= MAX_FINISHED_PER_OWNER) {
+            switch (oldest) {
+                case (?inst) { instances := textOps.delete(instances, inst.id) };
+                case null {};
+            };
+        };
+    };
+
+    // The only moves a deployment may make. #closed and #failed are final: a late
+    // report from the bridge must never revive, and so bill, a finished deployment.
+    func canMove(from: DeploymentState, to: DeploymentState) : Bool {
+        switch (from, to) {
+            case (#pending, #creating or #closing or #closed or #failed) { true };
+            case (#creating, #creating or #active or #closing or #closed or #failed) { true };
+            case (#active, #active or #updating or #closing or #closed or #failed) { true };
+            case (#updating, #updating or #active or #closing or #closed or #failed) { true };
+            case (#closing, #closing or #closed or #failed) { true };
+            case _ { false };
+        }
+    };
+
+    func stateName(state: DeploymentState) : Text {
+        switch (state) {
+            case (#pending) { "pending" };
+            case (#creating) { "creating" };
+            case (#active) { "active" };
+            case (#updating) { "updating" };
+            case (#closing) { "closing" };
+            case (#closed) { "closed" };
+            case (#failed) { "failed" };
+        }
+    };
+
     func validateDeploymentRequest(req: DeploymentRequest) : ?Text {
         if (req.project.size() < 2 or req.project.size() > 63) {
             return ?"Project name must be 2-63 characters";
@@ -168,8 +254,25 @@ persistent actor Compute {
         if (req.gpuCount > MAX_GPU_COUNT) {
             return ?"GPU count cannot exceed 8 per deployment";
         };
+        switch (req.region) {
+            case (?region) {
+                if (region.size() == 0 or region.size() > MAX_REGION_LEN) {
+                    return ?"Region must be 1-32 characters";
+                };
+            };
+            case null {};
+        };
         if (req.maxHourlyMicroUsd == 0) {
             return ?"Maximum hourly bid cap must be greater than zero";
+        };
+        if (req.target == #akash) {
+            if (req.awsHourlyMicroUsd == 0) {
+                return ?ERR_NO_AWS_PRICE;
+            };
+            let keepsPromise = req.maxHourlyMicroUsd * PROMISED_AWS_DIVISOR <= req.awsHourlyMicroUsd;
+            if (not keepsPromise and not req.acceptSmallerSaving) {
+                return ?ERR_CAP_ABOVE_PROMISE;
+            };
         };
         null
     };
@@ -201,6 +304,7 @@ persistent actor Compute {
         if (countActiveInstances(msg.caller) >= MAX_INSTANCES_PER_OWNER) {
             return #err(ERR_QUOTA_EXCEEDED);
         };
+        trimTerminatedInstances(msg.caller);
 
         let id = "compute-" # Nat.toText(instanceCounter);
         instanceCounter += 1;
@@ -335,6 +439,7 @@ persistent actor Compute {
         if (countLiveDeployments(msg.caller) >= MAX_DEPLOYMENTS_PER_OWNER) {
             return #err(ERR_QUOTA_EXCEEDED);
         };
+        trimFinishedDeployments(msg.caller);
         let id = "dep-" # Nat.toText(deploymentCounter);
         deploymentCounter += 1;
         let now = Time.now();
@@ -351,6 +456,7 @@ persistent actor Compute {
             region = req.region;
             awsHourlyMicroUsd = req.awsHourlyMicroUsd;
             maxHourlyMicroUsd = req.maxHourlyMicroUsd;
+            acceptSmallerSaving = req.acceptSmallerSaving;
             actualHourlyMicroUsd = null;
             providerUri = null;
             dseq = null;
@@ -436,24 +542,31 @@ persistent actor Compute {
         switch (textOps.get(deployments, id)) {
             case null { #err(ERR_DEPLOYMENT_NOT_FOUND) };
             case (?dep) {
-                // Enforce the 50% savings bid cap when activating a lease.
-                switch (actualHourlyMicroUsd) {
-                    case (?rate) {
-                        if (rate > dep.maxHourlyMicroUsd) {
+                if (not canMove(dep.state, newState)) {
+                    return #err("A deployment cannot move from " # stateName(dep.state) # " to " # stateName(newState));
+                };
+                let hourlyPrice : ?Nat = switch (actualHourlyMicroUsd) {
+                    case (?v) { ?v };
+                    case null { dep.actualHourlyMicroUsd };
+                };
+                // Hold every lease to the customer's price limit, and never run one unpriced.
+                switch (hourlyPrice) {
+                    case (?price) {
+                        if (price > dep.maxHourlyMicroUsd) {
                             return #err("Provider lease rate exceeds deployment bid cap");
                         };
+                        if (price == 0 and newState == #active) { return #err(ERR_NO_LEASE_PRICE); };
                     };
-                    case null {};
+                    case null {
+                        if (newState == #active) { return #err(ERR_NO_LEASE_PRICE); };
+                    };
                 };
                 let updated : Deployment = {
                     dep with
                     state = newState;
                     dseq = switch (dseq) { case (?v) { ?v }; case null { dep.dseq } };
                     providerUri = switch (providerUri) { case (?v) { ?v }; case null { dep.providerUri } };
-                    actualHourlyMicroUsd = switch (actualHourlyMicroUsd) {
-                        case (?v) { ?v };
-                        case null { dep.actualHourlyMicroUsd };
-                    };
+                    actualHourlyMicroUsd = hourlyPrice;
                     lastError = lastError;
                     updatedAt = Time.now();
                 };
