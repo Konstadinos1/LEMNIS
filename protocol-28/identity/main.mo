@@ -464,6 +464,10 @@ persistent actor Identity {
                 switch (textOps.get(organizations, record.orgId)) {
                     case null { #err(ERR_ORG_NOT_FOUND) };
                     case (?org) {
+                        // A removed owner must not come back with a code they kept.
+                        if (not isOrgOwner(org, record.createdBy)) {
+                            return #err(ERR_INVALID_CODE);
+                        };
                         if (findMemberRole(org, msg.caller) != null) {
                             return #ok(org);
                         };

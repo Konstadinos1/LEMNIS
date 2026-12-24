@@ -66,6 +66,14 @@ describe('link codes', () => {
     expect(refused(identity, 'createLinkCode', [org, OWNER, 'short'], alice)).toMatch(/16-128/);
   });
 
+  it('stop working once their creator is no longer an owner', () => {
+    ok(identity, 'setMemberRole', [org, bridge, OWNER], alice);
+    ok(identity, 'createLinkCode', [org, OWNER, CODE], bridge);
+    ok(identity, 'removeMember', [org, bridge], alice);
+    expect(refused(identity, 'redeemLinkCode', [CODE], bridge)).toMatch(/Invalid or expired/);
+    expect(roleOf(bridge)).toBeUndefined();
+  });
+
   it('are limited per organization, and expired ones stop counting', () => {
     for (let i = 0; i < 20; i += 1) ok(identity, 'createLinkCode', [org, VIEWER, `${CODE}-${i}`], alice);
     expect(refused(identity, 'createLinkCode', [org, VIEWER, `${CODE}-more`], alice)).toMatch(/active link codes/);

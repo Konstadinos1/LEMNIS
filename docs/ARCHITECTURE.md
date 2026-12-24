@@ -286,7 +286,7 @@ LEMNIS transitions from founder/controller-operated MVP canisters to full commun
 
 1. **Web Console (planned):** Sign-in without a password through **Internet Identity** (FIDO2 WebAuthn). Today's demo console uses sample people.
 2. **CLI & CI/CD (planned):** A local Ed25519 key with `0600` permissions, so it also works without a browser. Today the CLI works offline and signs nothing.
-3. **Team Invites (in `identity`):** An `#owner` registers a code for a role. The client should create it from at least 128 random bits; the canister accepts it once, within 10 minutes, and adds the new principal to the organization.
+3. **Team Invites (in `identity`):** An `#owner` registers a code for a role. The client should create it from at least 128 random bits; the canister accepts it once, within 10 minutes and while its creator is still an owner, and adds the new principal to the organization.
 4. **Anonymous Callers Refused (in all five canisters):** Every change and every private read rejects `Principal.isAnonymous(msg.caller)`.
 
 ## 4.3 Roles & Permissions

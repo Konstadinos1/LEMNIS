@@ -9,7 +9,7 @@ The tests in `protocol-28/tests/` compile each canister, load the real program a
 | Canister | Protection |
 |---|---|
 | All five | Refuse callers without an identity on every change and every private read. Keep their data across upgrades. |
-| `identity` | Only owners change who is in an organization. The last owner cannot leave, and nobody but the founder can remove the founder. An invite code works once, for ten minutes. |
+| `identity` | Only owners change who is in an organization. The last owner cannot leave, and nobody but the founder can remove the founder. An invite code works once, for ten minutes, and only while the person who made it is still an owner. |
 | `compute` | Refuses a price limit above half of the AWS price unless the customer accepts a smaller saving, and any lease above the limit. Only the bridge and the administrator can report on a deployment. A closed or failed deployment cannot come back and cost money. |
 | `billing` | Only programs on a public list can charge an account; the list starts empty. The same usage report is charged once, and the same payment credited once. Credit never goes below zero. The markup cannot go above 25%. |
 | `storage` | Buckets are private until their owner opens them. No crafted name reaches another bucket. At most 2 MiB per object and 64 MiB per bucket. |
