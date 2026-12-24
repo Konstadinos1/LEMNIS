@@ -1,11 +1,4 @@
-#!/usr/bin/env node
-
-/**
- * Lemniskit CLI
- * Real command-line tooling for LEMNIS (ICP Protocol 28 + Akash Network).
- * All mock echo stubs have been replaced with @lemnis/sdk logic and real network probes.
- */
-
+/** The lemniskit commands. bin.ts runs them. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import chalk from 'chalk';
@@ -219,9 +212,4 @@ export function createCliProgram(): Command {
     });
 
   return program;
-}
-
-const isDirectRun = process.argv[1]?.endsWith('cli.js') || process.argv[1]?.endsWith('cli.ts');
-if (isDirectRun) {
-  createCliProgram().parse();
 }

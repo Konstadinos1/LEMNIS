@@ -5,13 +5,13 @@
   "type": "module",
   "main": "./dist/cli.js",
   "bin": {
-    "lemniskit": "./dist/cli.js"
+    "lemniskit": "./dist/bin.js"
   },
   "scripts": {
     "build": "tsc -p ../sdk/tsconfig.json && tsc",
-    "dev": "tsx src/cli.ts",
+    "dev": "tsx src/bin.ts",
     "typecheck": "tsc -p ../sdk/tsconfig.json && tsc --noEmit",
-    "pretest": "tsc -p ../sdk/tsconfig.json",
+    "pretest": "npm run build",
     "test": "vitest run"
   },
   "keywords": [
