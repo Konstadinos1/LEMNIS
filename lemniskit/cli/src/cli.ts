@@ -18,11 +18,13 @@ const DEFAULT_MANIFEST_FILE = 'lemnis.yaml';
 const LOCAL_REPLICA_HOST = 'http://127.0.0.1:8080';
 const MAINNET_REPLICA_HOST = 'https://icp-api.io';
 const AKASH_CONSOLE_URL = 'https://console.akash.network';
+/** What to type to run this program again. In the repository it runs as an npm script, so "lemniskit" alone is not found. */
+const COMMAND = process.env.npm_lifecycle_event === 'lemniskit' ? 'npm run lemniskit --' : 'lemniskit';
 
 function readManifestFile(filePath: string) {
   const fullPath = resolve(process.cwd(), filePath);
   if (!existsSync(fullPath)) {
-    throw new Error(`Manifest file not found: ${fullPath}. Run "lemniskit init" to create one.`);
+    throw new Error(`Manifest file not found: ${fullPath}. Run "${COMMAND} init" to create one.`);
   }
   const raw = readFileSync(fullPath, 'utf8');
   try {
@@ -88,9 +90,9 @@ export function createCliProgram(): Command {
       }
       console.log(chalk.green(`Created ${opts.out}`));
       console.log(chalk.gray('Next steps:'));
-      console.log(chalk.gray(`  1. lemniskit validate -f ${opts.out}`));
-      console.log(chalk.gray(`  2. lemniskit estimate -f ${opts.out}`));
-      console.log(chalk.gray(`  3. lemniskit sdl -f ${opts.out}`));
+      console.log(chalk.gray(`  1. ${COMMAND} validate -f ${opts.out}`));
+      console.log(chalk.gray(`  2. ${COMMAND} estimate -f ${opts.out}`));
+      console.log(chalk.gray(`  3. ${COMMAND} sdl -f ${opts.out}`));
     });
 
   program
@@ -206,7 +208,7 @@ export function createCliProgram(): Command {
       }
       // A script must not mistake this for a finished deployment.
       console.error(chalk.red('Nothing was deployed: LEMNIS cannot submit deployments yet.'));
-      console.error(chalk.gray(`To run it on Akash yourself, write the file with "lemniskit sdl -f ${opts.file} -o deploy.yaml"`));
+      console.error(chalk.gray(`To run it on Akash yourself, write the file with "${COMMAND} sdl -f ${opts.file} -o deploy.yaml"`));
       console.error(chalk.gray(`and upload deploy.yaml at ${AKASH_CONSOLE_URL}.`));
       process.exitCode = 1;
     });
