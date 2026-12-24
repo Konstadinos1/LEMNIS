@@ -23,35 +23,42 @@ interface EstimatorStudioProps {
   onTryInConsole: (yaml: string) => void;
 }
 
-type Outcome = { estimate: ProjectSavingsEstimate; sdl: string; warnings: string[] } | { mistake: string };
+interface Answer {
+  estimate: ProjectSavingsEstimate;
+  sdl: string;
+  warnings: string[];
+  /** The AWS server the file already names. */
+  server?: string;
+}
+
+interface Outcome {
+  answer: Answer | null;
+  mistake?: string;
+}
+
+const TYPICAL_SERVER = 'm7i.large';
 
 export function EstimatorStudio({ yaml, onYamlChange, onTryInConsole }: EstimatorStudioProps) {
   const [markup, setMarkup] = useState(DEFAULT_MARKUP_PERCENT);
-  const outcome = useMemo(() => calculate(yaml, markup), [yaml, markup]);
-  const isValid = 'estimate' in outcome;
+  const { answer, mistake } = useOutcome(yaml, markup);
+  const isOutdated = mistake !== undefined;
 
   return (
     <main className="container page" tabIndex={-1}>
       <Intro />
       <div className="stack-lg">
-        <ServerPicker onPick={onYamlChange} />
+        <ServerPicker current={answer?.server} onPick={onYamlChange} />
         <div className="grid-2 align-start">
           <section className="sheet sheet-pad stack-sm" aria-label="Your services">
-            <ManifestEditor
-              id="manifest-editor"
-              yaml={yaml}
-              onChange={onYamlChange}
-              rows={22}
-              mistake={isValid ? undefined : outcome.mistake}
-            />
-            {isValid && <Warnings warnings={outcome.warnings} />}
+            <ManifestEditor id="manifest-editor" yaml={yaml} onChange={onYamlChange} rows={22} mistake={mistake} />
+            {answer && !isOutdated && <Warnings warnings={answer.warnings} />}
             <DownloadButton filename="lemnis.yaml" content={yaml} />
           </section>
           <section className="sheet sheet-pad stack-md" aria-label="Your saving">
-            {isValid ? (
-              <Saving estimate={outcome.estimate}>
+            {answer ? (
+              <Saving estimate={answer.estimate} isOutdated={isOutdated}>
                 <MarkupSlider markup={markup} onChange={setMarkup} />
-                <button type="button" className="btn btn-accent" onClick={() => onTryInConsole(yaml)}>
+                <button type="button" className="btn btn-accent" disabled={isOutdated} onClick={() => onTryInConsole(yaml)}>
                   Try it in the demo console <ArrowRight size={15} aria-hidden="true" />
                 </button>
               </Saving>
@@ -60,10 +67,28 @@ export function EstimatorStudio({ yaml, onYamlChange, onTryInConsole }: Estimato
             )}
           </section>
         </div>
-        {isValid && <Details estimate={outcome.estimate} sdl={outcome.sdl} />}
+        {answer && <Details estimate={answer.estimate} sdl={answer.sdl} />}
       </div>
     </main>
   );
+}
+
+/** The last answer stays up while the file is half typed, so the page does not jump. */
+function useOutcome(yaml: string, markup: number): Outcome {
+  const [goodYaml, setGoodYaml] = useState(yaml);
+  const latest = useMemo(() => calculate(yaml, markup), [yaml, markup]);
+  if (latest.answer && yaml !== goodYaml) setGoodYaml(yaml);
+  return latest.answer ? latest : { ...calculate(goodYaml, markup), mistake: latest.mistake };
+}
+
+function calculate(yaml: string, markup: number): Outcome {
+  try {
+    const { manifest, warnings } = parseLemnisYaml(yaml);
+    const server = Object.values(manifest.services).find((service) => service.today)?.today?.aws;
+    return { answer: { estimate: estimateProjectSavings(manifest, markup), sdl: generateAkashSdl(manifest, markup), warnings, server } };
+  } catch (error) {
+    return { answer: null, mistake: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 function Intro() {
@@ -78,17 +103,8 @@ function Intro() {
   );
 }
 
-function calculate(yaml: string, markup: number): Outcome {
-  try {
-    const { manifest, warnings } = parseLemnisYaml(yaml);
-    return { estimate: estimateProjectSavings(manifest, markup), sdl: generateAkashSdl(manifest, markup), warnings };
-  } catch (error) {
-    return { mistake: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-function ServerPicker({ onPick }: { onPick: (yaml: string) => void }) {
-  const [server, setServer] = useState('m7i.large');
+function ServerPicker({ current, onPick }: { current?: string; onPick: (yaml: string) => void }) {
+  const [server, setServer] = useState(current ?? TYPICAL_SERVER);
   return (
     <form
       className="sheet sheet-pad server-picker"
@@ -99,17 +115,26 @@ function ServerPicker({ onPick }: { onPick: (yaml: string) => void }) {
     >
       <AwsServerField value={server} onChange={setServer} />
       <button type="submit" className="btn btn-secondary" disabled={!isKnownServer(server)}>
-        Use this server
+        Start from this server
       </button>
     </form>
   );
 }
 
-function Saving({ estimate, children }: { estimate: ProjectSavingsEstimate; children: ReactNode }) {
+interface SavingProps {
+  estimate: ProjectSavingsEstimate;
+  isOutdated: boolean;
+  children: ReactNode;
+}
+
+function Saving({ estimate, isOutdated, children }: SavingProps) {
   const { project, notes, awsPricesPublished, akashPricesCheckedAt } = estimate;
   return (
     <>
-      <h2 className="panel-title">Each month, {project} would cost</h2>
+      <div>
+        <h2 className="panel-title">Each month, {project} would cost</h2>
+        {isOutdated && <p className="field-hint">For your last version without mistakes.</p>}
+      </div>
       <SavingsSummary estimate={estimate} />
       {children}
       <h3 className="panel-title">Good to know</h3>

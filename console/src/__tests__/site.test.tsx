@@ -142,10 +142,12 @@ describe('savings calculator', () => {
     fireEvent.click(screen.getByRole('button', { name: /See the full estimate/i }));
     const editor = await screen.findByLabelText<HTMLTextAreaElement>(/lemnis\.yaml/i);
     expect(sdk.parseLemnisYaml(editor.value).manifest.services.api).toMatchObject({ cpu: 4, memory: '32Gi', today: { aws: 'r7i.xlarge' } });
+    expect(screen.getByLabelText(/AWS server/i)).toHaveValue('r7i.xlarge');
   });
 });
 
 describe('estimator page', () => {
+  const TOO_MANY_CPUS = 'project: my-app\nservices:\n  api: { image: "app:1", cpu: 500, memory: 8Gi }\n';
   const edit = (value: string) => fireEvent.change(screen.getByLabelText(/lemnis\.yaml/i), { target: { value } });
 
   it('shows the saving and the price limit of each service, and the Akash file', () => {
@@ -158,20 +160,35 @@ describe('estimator page', () => {
     expect(screen.getByText(/denom: uact/i)).toBeInTheDocument();
   });
 
-  it('explains what is wrong with the file and recovers', () => {
+  it('keeps the last answer and the chosen view while the file has a mistake', () => {
     open('estimator');
-    edit('project: my-app\nservices:\n  api: { image: "app:1", cpu: 500, memory: 8Gi }\n');
+    const saving = screen.getByRole('region', { name: /Your saving/i });
+    click('tab-sdl');
+    edit(TOO_MANY_CPUS);
     expect(screen.getByRole('alert')).toHaveTextContent(/services\.api\.cpu/i);
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(saving).toHaveTextContent(/acme-saas-api would cost/i);
+    expect(saving).toHaveTextContent(/last version without mistakes/i);
+    expect(within(saving).getByRole('button', { name: /demo console/i })).toBeDisabled();
     edit(MANIFEST_PRESETS[2].yaml);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('table', { name: /Estimate by service/i })).toBeInTheDocument();
+    expect(saving).not.toHaveTextContent(/last version without mistakes/i);
+    expect(screen.getByText(/denom: uact/i)).toBeInTheDocument();
+  });
+
+  it('says where the saving will appear when the file is wrong from the start', async () => {
+    open('estimator');
+    edit(TOO_MANY_CPUS);
+    click('nav-architecture');
+    await screen.findByRole('heading', { level: 1, name: /built/i });
+    click('nav-estimator');
+    expect(await screen.findByText(/Your saving appears here/i)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('starts the file from an AWS server', () => {
     open('estimator');
     fireEvent.change(screen.getByLabelText(/AWS server/i), { target: { value: 'fargate' } });
-    fireEvent.click(screen.getByRole('button', { name: /Use this server/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Start from this server/i }));
     expect(screen.getByLabelText<HTMLTextAreaElement>(/lemnis\.yaml/i).value).toContain('aws: fargate');
   });
 });
