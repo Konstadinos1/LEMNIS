@@ -33,9 +33,11 @@ export const SERVICE_LIMITS = {
   maxGpus: 8,
 } as const;
 
-const SizeSchema = z.string().refine((val) => SIZE_PATTERN.test(val.trim()), {
-  message: 'Expected size with unit Mi, Gi, or Ti (e.g. "8Gi", "512Mi")',
-});
+const SIZE_HINT = 'needs a unit: Mi, Gi or Ti, for example 8Gi or 512Mi';
+
+const SizeSchema = z
+  .string({ error: ({ input }) => (input == null ? undefined : SIZE_HINT) })
+  .refine((val) => SIZE_PATTERN.test(val.trim()), { message: SIZE_HINT });
 
 const sizeBetween = (minMiB: number, maxMiB: number, message: string) =>
   SizeSchema.refine((val) => {
@@ -89,7 +91,7 @@ const ServiceSchema = z.object({
 }).strict(); // strict: a typo'd optional key would otherwise be dropped silently
 
 export const LemnisManifestSchema = z.object({
-  version: z.union([z.literal('1'), z.literal('1.0')]).default('1'),
+  version: z.enum(['1', '1.0'], { error: 'use "1"' }).default('1'),
   project: z.string().min(2).regex(SLUG_PATTERN, 'Project name must be 2-63 lowercase alphanumeric chars or hyphens'),
   region: z.string().min(2).max(32).optional(),
   services: z.record(
@@ -168,7 +170,11 @@ export function parseLemnisYaml(yamlContent: string): ManifestParseResult {
     throw new Error(`YAML syntax error: ${msg}`);
   }
 
-  const parsed = LemnisManifestSchema.safeParse(raw);
+  if (raw == null) {
+    throw new Error('Invalid lemnis.yaml: the file is empty. It needs a project name and at least one service');
+  }
+
+  const parsed = LemnisManifestSchema.safeParse(raw, { error: explainMistake });
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join('.') || 'root'}: ${issue.message}`)
@@ -178,6 +184,31 @@ export function parseLemnisYaml(yamlContent: string): ManifestParseResult {
 
   const warnings = collectManifestWarnings(parsed.data);
   return { manifest: parsed.data, warnings };
+}
+
+const YAML_KINDS: Record<string, string> = {
+  int: 'a whole number',
+  number: 'a number, without quotes',
+  array: 'a list',
+  object: 'a group of settings',
+  record: 'a group of settings',
+};
+
+/** Zod's own words ("expected record, received undefined") do not help someone who writes YAML. */
+function explainMistake(issue: z.core.$ZodRawIssue): string | undefined {
+  if (issue.code === 'invalid_type') {
+    if (issue.input == null) return 'is missing';
+    if (issue.expected === 'string') return `should be text. Put it in quotes: "${String(issue.input)}"`;
+    return `should be ${YAML_KINDS[issue.expected] ?? issue.expected}`;
+  }
+  if (issue.code === 'too_small') {
+    if (issue.origin === 'string') return `needs at least ${issue.minimum} characters`;
+    return issue.inclusive ? `must be at least ${issue.minimum}` : `must be more than ${issue.minimum}`;
+  }
+  if (issue.code === 'too_big') {
+    return issue.origin === 'string' ? `can have at most ${issue.maximum} characters` : `must be at most ${issue.maximum}`;
+  }
+  return undefined;
 }
 
 /** Drop top-level `x-…` sections, which Compose files use to hold shared YAML anchors. */

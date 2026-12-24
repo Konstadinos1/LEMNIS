@@ -161,3 +161,20 @@ describe('@lemnis/sdk — shipped YAML examples stay valid', () => {
     });
   }
 });
+
+describe('mistakes are explained in plain words', () => {
+  it.each([
+    ['an empty file', '', /the file is empty/],
+    ['missing parts', 'project: x', /project: needs at least 2 characters; services: is missing/],
+    ['a wrong version', 'version: 2\nproject: app\nservices: { web: { image: "app:1", cpu: 1, memory: 1Gi } }', /version: use "1"/],
+    ['a size without a unit', manifestWith('    storage: 20\n'), /storage: needs a unit.*8Gi/],
+    ['a size in GB', manifestWith('    storage: 20GB\n'), /storage: needs a unit.*8Gi/],
+    ['a number in env', manifestWith('    env: { PORT: 8080 }\n'), /env\.PORT: should be text. Put it in quotes: "8080"/],
+    ['a list that is not one', manifestWith('    expose: 80\n'), /expose: should be a list/],
+    ['half a GPU', manifestWith('    gpu: { model: h100, count: 0.5 }\n'), /gpu\.count: should be a whole number/],
+    ['too many GPUs', manifestWith('    gpu: { model: h100, count: 9 }\n'), /gpu\.count: must be at most 8/],
+    ['a price of zero', manifestWith('    max_monthly_price: 0\n'), /max_monthly_price: must be more than 0/],
+  ])('%s', (_case, yaml, message) => {
+    expect(() => parseLemnisYaml(yaml)).toThrow(message);
+  });
+});
