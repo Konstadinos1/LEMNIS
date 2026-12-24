@@ -108,7 +108,7 @@ export const WHITEPAPER_SECTIONS: readonly WhitepaperSection[] = [
     title: 'Security and privacy',
     summary: 'What the programs prevent, and what they cannot hide.',
     paragraphs: [
-      'The automated tests compile the real programs and call them as an owner, a stranger and someone who is not signed in. A stranger cannot spend your balance, read your private files or change your records, and someone who is not signed in can do nothing at all.',
+      'The automated tests compile the real programs and call them as an owner, a stranger and someone who is not signed in. A stranger cannot spend your balance, read your private files or change your records, and someone who is not signed in can change nothing and read nothing private.',
       'Some things cannot be hidden. The companies that run Internet Computer nodes can read what the programs store, and an Akash provider can read what your container receives. Never put passwords or keys in lemnis.yaml: LEMNIS warns you when a setting looks like one. Keep them in a secrets manager that your container calls when it starts.',
     ],
   },
