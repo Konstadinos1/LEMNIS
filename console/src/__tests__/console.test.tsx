@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 
 const TABS = ['overview', 'compute', 'identity', 'storage', 'database', 'billing', 'audit'];
@@ -22,6 +22,9 @@ beforeEach(() => {
   localStorage.clear();
   window.location.hash = '#/console';
   render(<App />);
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('demo console', () => {
@@ -61,6 +64,22 @@ describe('demo console', () => {
     press(/^Deploy$/);
     expect(notice()).toHaveTextContent(/services/i);
     expect(rows()).toBe(before);
+  });
+
+  it('clears good news by itself but keeps a refusal until it is dismissed', async () => {
+    await openTab('compute');
+    vi.useFakeTimers();
+    const waitAMinute = () => act(() => vi.advanceTimersByTime(60_000));
+    press(/^Deploy$/);
+    expect(notice()).toHaveTextContent(/1 service is running/i);
+    waitAMinute();
+    expect(notice()).toBeEmptyDOMElement();
+    fill(/lemnis\.yaml/i, 'project: x');
+    press(/^Deploy$/);
+    waitAMinute();
+    expect(notice()).toHaveTextContent(/services/i);
+    press(/Dismiss/i);
+    expect(notice()).toBeEmptyDOMElement();
   });
 
   it('shows no address or price for a container that is closed', async () => {

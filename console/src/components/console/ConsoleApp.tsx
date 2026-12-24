@@ -38,6 +38,8 @@ const TABS = [
   { id: 'audit', label: 'Rule checks', Icon: ShieldCheck },
 ] as const;
 
+const GOOD_NEWS_MS = 6_000;
+
 export function ConsoleApp({ tab, manifestYaml, onYamlChange }: ConsoleAppProps) {
   const { state, run, startOver, notice, setNotice } = useDemo();
   const [persona, setPersona] = useState<Persona>(DEMO_PERSONAS[0]);
@@ -78,6 +80,13 @@ export function ConsoleApp({ tab, manifestYaml, onYamlChange }: ConsoleAppProps)
 function useDemo() {
   const [state, setState] = useState(loadProtocol28State);
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  // What went right also shows on the page itself. A refusal shows only here, so it stays until it is dismissed.
+  useEffect(() => {
+    if (!notice?.ok) return undefined;
+    const timer = setTimeout(() => setNotice(null), GOOD_NEWS_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const run: RunOp = (result, describe) => {
     if (!result.ok) {
