@@ -3,6 +3,11 @@
    Every text colour has a contrast of at least 4.5 on the surfaces it is used on.
    ============================================================================ */
 
+/* Our own copies, so a visitor's browser contacts nobody else and the headline does not jump when they arrive. */
+@font-face { font-family: 'Inter'; src: url('/fonts/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('/fonts/space-grotesk.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('/fonts/jetbrains-mono.woff2') format('woff2'); font-weight: 100 800; font-display: swap; }
+
 :root {
   /* Surfaces */
   --bg-ground: hsl(45, 22%, 96%);

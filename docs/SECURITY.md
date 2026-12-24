@@ -29,6 +29,7 @@ The tests in `protocol-28/tests/` compile each canister, load the real program a
 
 - **Canisters cannot keep secrets.** The companies that run Internet Computer nodes can read a canister's memory. Never store passwords, keys or personal data there.
 - **Akash providers can read your container.** They run the server, so they can see its memory and environment variables. Use `env` in `lemnis.yaml` for ordinary settings only; `lemniskit validate` warns about names that look like secrets. Let your container fetch real secrets from your own vault when it starts, or choose a provider with confidential computing.
+- **Your `lemnis.yaml` stays in your browser.** The estimator and the demo console send it nowhere, and the website loads nothing from other companies.
 - **The key to LEMNIS's Akash wallet stays with the bridge**, outside the Internet Computer and outside git. Later the canisters are meant to sign themselves, with a key that nobody holds (Chain-Key ECDSA).
 
 ## 4. Target design

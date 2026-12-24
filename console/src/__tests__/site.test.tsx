@@ -1,7 +1,9 @@
+/// <reference types="vite/client" />
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { IDL } from '@icp-sdk/core/candid';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as sdk from '@lemnis/sdk';
+import indexHtml from '../../index.html?raw';
 import { App } from '../App';
 import { PROTOCOL_28_CANISTERS } from '../data/canisters';
 import { MANIFEST_PRESETS } from '../data/manifestPresets';
@@ -22,6 +24,11 @@ beforeEach(() => {
 });
 
 describe('what the site claims', () => {
+  it('loads nothing from other websites', () => {
+    expect(indexHtml).toContain('/fonts/');
+    expect(indexHtml).not.toContain('//');
+  });
+
   it.each(ROUTES)('page "%s" makes no claim nobody can back up', (route) => {
     const text = open(route).container.textContent ?? '';
     expect(text).not.toMatch(/\baudited\b/i);
