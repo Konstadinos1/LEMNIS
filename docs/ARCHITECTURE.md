@@ -577,7 +577,7 @@ AWS prices are generated from Amazon's official price list for us-east-1, publis
 
 730 hours a month, 20% LEMNIS markup included. The AWS side is the cheapest server that fits. LEMNIS numbers stay estimates until a provider bids.
 
-**When AWS is cheaper:** with a 3-year commitment, an H100 costs about 12% less on AWS than with LEMNIS. An A100 misses our promise of half at typical prices. Very small servers and file storage belong on AWS.
+**When AWS is cheaper:** with a 3-year commitment, an H100 costs about 13% less on AWS than with LEMNIS. An A100 misses our promise of half at typical prices. Very small servers and file storage belong on AWS.
 
 ---
 

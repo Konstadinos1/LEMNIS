@@ -21,7 +21,7 @@ AWS list prices for Linux in us-east-1, published 2026-12-24. Akash prices check
 
 ## When AWS is cheaper
 
-- **You can commit for three years.** AWS then rents an H100 for about 12% less than LEMNIS. For the small web API our saving shrinks from 62% to 16%.
+- **You can commit for three years.** AWS then rents an H100 for about 13% less than LEMNIS. For the small web API our saving shrinks from 62% to 16%.
 - **You need an A100.** At typical Akash prices it saves 44%. That is below our promise of half, so LEMNIS runs it only if a provider bids lower or you accept a smaller saving.
 - **Your server is very small.** A `t3.micro` with a 20 GiB disk costs $9.19 a month. LEMNIS would cost $10.56.
 - **You store files.** 100 GiB costs $2.30 a month on Amazon S3 and about $114.31 in a canister on the Internet Computer. LEMNIS does not sell file storage.
