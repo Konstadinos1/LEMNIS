@@ -140,7 +140,7 @@ main:focus { outline: none; } /* focused by script after a page change, not by t
   border-bottom: 1px solid var(--border);
 }
 
-.topnav-inner { min-height: var(--nav-height); display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.topnav-inner { min-height: calc(var(--nav-height) - 1px); /* the border is the last pixel */ display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 
 .brand-mark {
   display: inline-flex;
