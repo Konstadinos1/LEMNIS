@@ -46,8 +46,7 @@ export function unknownInstanceMessage(name: string): string {
   const suggestion = closestInstances(name).join(', ');
   return (
     `unknown AWS instance "${name}". ${suggestion ? `Did you mean ${suggestion}? ` : ''}` +
-    `LEMNIS knows ${FARGATE} and the C, M, R and T families up to 64 vCPU. ` +
-    'Remove today.aws to compare against the cheapest instance that fits'
+    `LEMNIS knows ${FARGATE} and the C, M, R and T families up to 64 vCPU`
   );
 }
 

@@ -147,7 +147,11 @@ function checkTodayAws(
     return;
   }
   if (svc.today.aws.toLowerCase().trim() !== FARGATE && !findAwsInstance(svc.today.aws)) {
-    ctx.addIssue({ code: 'custom', path, message: unknownInstanceMessage(svc.today.aws) });
+    ctx.addIssue({
+      code: 'custom',
+      path,
+      message: `${unknownInstanceMessage(svc.today.aws)}. Remove today.aws to compare against the cheapest instance that fits`,
+    });
   }
 }
 
