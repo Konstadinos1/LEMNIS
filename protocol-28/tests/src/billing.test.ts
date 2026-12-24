@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  DEFAULT_MARKUP_PERCENT,
+  MAX_MARKUP_PERCENT,
+  USD_PER_TRILLION_CYCLES,
+  usdToMicroUsd,
+} from '../../../lemniskit/sdk/src/pricing/catalog';
 import type { TestCanister } from './ic-host';
 import { ANONYMOUS_REJECTED, admin, alice, anonymous, bridge, compiledWasm, deploy, mallory, ok, refused } from './helpers';
 
@@ -92,6 +98,14 @@ describe('metered usage', () => {
   it('caps the markup at 25%', () => {
     expect(ok(billing, 'setMarkupBps', [2_500n], admin)).toBe(2_500n);
     expect(refused(billing, 'setMarkupBps', [2_501n], admin)).toMatch(/2500 bps/);
+  });
+
+  it('starts with the prices the estimator shows customers', () => {
+    expect(billing.call('getMarkupBps', [], { caller: alice })).toBe(BigInt(DEFAULT_MARKUP_PERCENT * 100));
+    expect(MAX_MARKUP_PERCENT, 'the ceiling tested above').toBe(25);
+    expect(billing.call('getCyclePrice', [], { caller: alice })).toMatchObject({
+      microUsdPerTrillionCycles: usdToMicroUsd(USD_PER_TRILLION_CYCLES),
+    });
   });
 });
 

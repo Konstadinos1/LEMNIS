@@ -48,7 +48,7 @@ persistent actor Billing {
 
     public type CyclePrice = {
         cyclesPerICP: Nat;
-        microUsdPerTrillionCycles: Nat; // 1_400_000 = $1.40 per 1T cycles
+        microUsdPerTrillionCycles: Nat; // 1_370_000 = $1.37 per 1T cycles
     };
 
     public type UsageChargeResult = {
@@ -59,7 +59,7 @@ persistent actor Billing {
 
     // Named constants & error strings (transient so edits apply across upgrades).
     transient let DEFAULT_CYCLES_PER_ICP : Nat = 1_000_000_000_000;          // 1T cycles baseline
-    transient let DEFAULT_MICRO_USD_PER_TRILLION_CYCLES : Nat = 1_400_000;   // ~$1.40 per 1T cycles (1 XDR)
+    transient let DEFAULT_MICRO_USD_PER_TRILLION_CYCLES : Nat = 1_370_000;   // ~$1.37 per 1T cycles (1 XDR), as in the SDK
     transient let DEFAULT_MARKUP_BPS : Nat = 2_000;                          // 20.00%
     transient let MAX_MARKUP_BPS : Nat = 2_500;                              // 25.00% ceiling protects >50% savings
     transient let BPS_DENOMINATOR : Nat = 10_000;
