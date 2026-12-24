@@ -107,7 +107,8 @@ export function createCliProgram(): Command {
           console.log(JSON.stringify({ valid: true, project: manifest.project, services: Object.keys(manifest.services), warnings }, null, 2));
           return;
         }
-        console.log(chalk.green(`Valid manifest for project "${manifest.project}" (${Object.keys(manifest.services).length} service(s)).`));
+        const count = Object.keys(manifest.services).length;
+        console.log(chalk.green(`Valid manifest for project "${manifest.project}" (${count} ${count === 1 ? 'service' : 'services'}).`));
         for (const warning of warnings) {
           console.log(chalk.yellow(`  ! ${warning}`));
         }

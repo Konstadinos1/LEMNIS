@@ -151,6 +151,19 @@ services:
     expect(parseLemnisYaml(readFileSync(outFile, 'utf8')).manifest.services.api).toMatchObject({ cpu: 4, memory: '8Gi' });
   });
 
+  it.each([
+    ['services: { api: { image: "app:1", cpu: 1, memory: 1Gi } }', '(1 service)'],
+    ['services: { api: { image: "app:1", cpu: 1, memory: 1Gi }, jobs: { image: "app:1", cpu: 1, memory: 1Gi } }', '(2 services)'],
+  ])('validate says how many services a file has: %s', async (services, expected) => {
+    tempDir = mkdtempSync(join(tmpdir(), 'lemnis-cli-'));
+    const file = join(tempDir, 'lemnis.yaml');
+    writeFileSync(file, `project: shop\n${services}\n`);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await createCliProgram().parseAsync(['node', 'lemniskit', 'validate', '-f', file]);
+    expect(String(logSpy.mock.calls[0]?.[0])).toContain(expected);
+  });
+
   it('validate rejects malformed manifests with non-zero exit code', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const program = createCliProgram();
