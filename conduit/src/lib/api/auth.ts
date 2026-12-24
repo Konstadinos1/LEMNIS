@@ -42,8 +42,9 @@ export async function acquireApiSession(): Promise<string> {
     body: JSON.stringify({
       fingerprint,
       challenge,
-      signature:    toHex(signature),
+      signature:     toHex(signature),
       identityKeyEd: toHex(identity.identityKeyEd.publicKey),
+      identityKeyDh: toHex(identity.identityKeyDh.publicKey),
     }),
   });
 

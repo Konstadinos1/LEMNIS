@@ -77,6 +77,12 @@ export function secureRandom(n: number): Uint8Array {
   return out;
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 // ─── HKDF-SHA-256 ────────────────────────────────────────────────────────────
 
 export async function hkdfAsync(
@@ -94,7 +100,21 @@ export async function hkdfAsync(
       length,
     ));
   }
-  return hkdf(ikm, length, salt, info);
+  if (qc) return hkdf(ikm, length, salt, info);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('No crypto backend available for HKDF-SHA-256');
+  const baseKey = await subtle.importKey('raw', toArrayBuffer(ikm), 'HKDF', false, ['deriveBits']);
+  const bits = await subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: toArrayBuffer(salt),
+      info: toArrayBuffer(new TextEncoder().encode(info)),
+    },
+    baseKey,
+    length * 8,
+  );
+  return new Uint8Array(bits);
 }
 
 export function hkdf(
@@ -114,7 +134,18 @@ export async function hmacSha256Async(key: Uint8Array, data: Uint8Array): Promis
   if (_native) {
     return fromBase64(await _native.hmacSha256(toBase64(key), toBase64(data)));
   }
-  return hmacSha256(key, data);
+  if (qc) return hmacSha256(key, data);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('No crypto backend available for HMAC-SHA-256');
+  const hmacKey = await subtle.importKey(
+    'raw',
+    toArrayBuffer(key),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const sig = await subtle.sign('HMAC', hmacKey, toArrayBuffer(data));
+  return new Uint8Array(sig);
 }
 
 export function hmacSha256(key: Uint8Array, data: Uint8Array): Uint8Array {
@@ -150,7 +181,23 @@ export async function aesGcmEncryptAsync(
     const tag = ctWithTag.slice(ctWithTag.length - 16);
     return { iv, tag, ciphertext };
   }
-  return aesGcmEncrypt(key, plaintext, associatedData);
+  if (qc) return aesGcmEncrypt(key, plaintext, associatedData);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('No crypto backend available for AES-256-GCM');
+  const iv = await secureRandomAsync(12);
+  const aesKey = await subtle.importKey('raw', toArrayBuffer(key), 'AES-GCM', false, ['encrypt']);
+  const params: AesGcmParams = {
+    name: 'AES-GCM',
+    iv: toArrayBuffer(iv),
+    tagLength: 128,
+    ...(associatedData ? { additionalData: toArrayBuffer(associatedData) } : {}),
+  };
+  const ctWithTag = new Uint8Array(await subtle.encrypt(params, aesKey, toArrayBuffer(plaintext)));
+  return {
+    iv,
+    ciphertext: ctWithTag.slice(0, ctWithTag.length - 16),
+    tag: ctWithTag.slice(ctWithTag.length - 16),
+  };
 }
 
 export function aesGcmEncrypt(
@@ -184,7 +231,19 @@ export async function aesGcmDecryptAsync(
       associatedData ? toBase64(associatedData) : undefined,
     ));
   }
-  return aesGcmDecrypt(key, ct, associatedData);
+  if (qc) return aesGcmDecrypt(key, ct, associatedData);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('No crypto backend available for AES-256-GCM');
+  const aesKey = await subtle.importKey('raw', toArrayBuffer(key), 'AES-GCM', false, ['decrypt']);
+  const ctWithTag = concat(ct.ciphertext, ct.tag);
+  const params: AesGcmParams = {
+    name: 'AES-GCM',
+    iv: toArrayBuffer(ct.iv),
+    tagLength: 128,
+    ...(associatedData ? { additionalData: toArrayBuffer(associatedData) } : {}),
+  };
+  const pt = await subtle.decrypt(params, aesKey, toArrayBuffer(ctWithTag));
+  return new Uint8Array(pt);
 }
 
 export function aesGcmDecrypt(
@@ -296,7 +355,10 @@ export async function sha256Async(data: Uint8Array): Promise<Uint8Array> {
   if (_native) {
     return fromBase64(await _native.sha256(toBase64(data)));
   }
-  return sha256(data);
+  if (qc) return sha256(data);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('No crypto backend available for SHA-256');
+  return new Uint8Array(await subtle.digest('SHA-256', toArrayBuffer(data)));
 }
 
 export function sha256(data: Uint8Array): Uint8Array {

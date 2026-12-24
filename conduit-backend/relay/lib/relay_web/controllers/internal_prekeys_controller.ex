@@ -176,6 +176,7 @@ defmodule RelayWeb.InternalPrekeysController do
       signedPreKeySignature: to_number_array(b.signed_prekey_signature),
       kyberPreKeyId:         b.kyber_prekey_id,
       kyberPreKey:           to_number_array(b.kyber_prekey),
+      kyberPreKeySig:        to_number_array(b.kyber_prekey_signature),
       kyberPreKeySignature:  to_number_array(b.kyber_prekey_signature),
       oneTimePreKeyId:       b.one_time_prekey_id,
       oneTimePreKey:         if(b.one_time_prekey, do: to_number_array(b.one_time_prekey), else: nil),

@@ -13,54 +13,80 @@ defmodule Relay.Prekeys do
   """
   def register(params) do
     fingerprint = derive_fingerprint(params.identity_key_dh)
+    ed_pub = params.identity_key_ed
 
-    Repo.transaction(fn ->
-      identity =
-        case Repo.get_by(Identity, fingerprint: fingerprint) do
-          nil ->
-            %Identity{}
-            |> Identity.changeset(%{
-              fingerprint: fingerprint,
-              identity_key_b64: Base.encode64(params.identity_key_ed),
-              registration_id: params.registration_id,
-              device_id: params.device_id || 1,
-            })
-            |> Repo.insert!()
+    with :ok <- verify_prekey_signatures(ed_pub, params.signed_prekey, params.kyber_prekey) do
+      Repo.transaction(fn ->
+        identity =
+          case Repo.get_by(Identity, fingerprint: fingerprint) do
+            nil ->
+              %Identity{}
+              |> Identity.changeset(%{
+                fingerprint: fingerprint,
+                identity_key_b64: Base.encode64(ed_pub),
+                registration_id: params.registration_id,
+                device_id: params.device_id || 1,
+              })
+              |> Repo.insert!()
 
-          existing ->
-            existing
-        end
+            existing ->
+              # Prevent MITM takeover: once a fingerprint is bound to an Ed25519 identity key,
+              # re-registration with a different Ed25519 key must be rejected.
+              if existing.identity_key_b64 != Base.encode64(ed_pub) do
+                Repo.rollback(:identity_key_mismatch)
+              end
+              existing
+          end
 
-      # Replace signed prekey bundle
-      Repo.delete_all(from b in PrekeyBundle, where: b.identity_id == ^identity.id)
+        # Replace signed prekey bundle
+        Repo.delete_all(from b in PrekeyBundle, where: b.identity_id == ^identity.id)
 
-      %PrekeyBundle{}
-      |> PrekeyBundle.changeset(%{
-        identity_id: identity.id,
-        identity_key: params.identity_key_dh,
-        signed_prekey_id: params.signed_prekey.key_id,
-        signed_prekey: params.signed_prekey.public_key,
-        signed_prekey_sig: params.signed_prekey.signature,
-        kyber_prekey_id: params.kyber_prekey[:key_id] || 0,
-        kyber_prekey: params.kyber_prekey[:public_key] || <<>>,
-        kyber_prekey_sig: params.kyber_prekey[:signature] || <<>>,
-      })
-      |> Repo.insert!()
-
-      # Insert one-time pre-keys (de-duplicate by key_id)
-      Enum.each(params.one_time_prekeys, fn otk ->
-        %OneTimePrekey{}
-        |> OneTimePrekey.changeset(%{
+        %PrekeyBundle{}
+        |> PrekeyBundle.changeset(%{
           identity_id: identity.id,
-          key_id: otk.key_id,
-          public_key: otk.public_key,
+          identity_key: params.identity_key_dh,
+          signed_prekey_id: params.signed_prekey.key_id,
+          signed_prekey: params.signed_prekey.public_key,
+          signed_prekey_sig: params.signed_prekey.signature,
+          kyber_prekey_id: params.kyber_prekey[:key_id] || 0,
+          kyber_prekey: params.kyber_prekey[:public_key] || <<>>,
+          kyber_prekey_sig: params.kyber_prekey[:signature] || <<>>,
         })
-        |> Repo.insert(on_conflict: :nothing)
-      end)
+        |> Repo.insert!()
 
-      identity
-    end)
+        # Insert one-time pre-keys (de-duplicate by key_id)
+        Enum.each(params.one_time_prekeys, fn otk ->
+          %OneTimePrekey{}
+          |> OneTimePrekey.changeset(%{
+            identity_id: identity.id,
+            key_id: otk.key_id,
+            public_key: otk.public_key,
+          })
+          |> Repo.insert(on_conflict: :nothing)
+        end)
+
+        identity
+      end)
+    end
   end
+
+  defp verify_prekey_signatures(ed_pub, spk, kpk) when byte_size(ed_pub) == 32 do
+    spk_ok =
+      byte_size(spk.signature) == 64 and
+        :crypto.verify(:eddsa, :none, spk.public_key, spk.signature, [ed_pub, :ed25519])
+
+    kpk_ok =
+      case kpk do
+        %{public_key: <<>>} -> true
+        %{public_key: pub, signature: sig} when byte_size(sig) == 64 ->
+          :crypto.verify(:eddsa, :none, pub, sig, [ed_pub, :ed25519])
+        _ -> false
+      end
+
+    if spk_ok and kpk_ok, do: :ok, else: {:error, :invalid_prekey_signature}
+  end
+
+  defp verify_prekey_signatures(_, _, _), do: {:error, :invalid_identity_key}
 
   @doc """
   Fetch the pre-key bundle for a peer, consuming one one-time prekey atomically.

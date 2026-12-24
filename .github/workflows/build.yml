@@ -46,3 +46,30 @@ jobs:
 
       - name: Run all test suites
         run: npm test
+
+  conduit:
+    name: Build & Test Conduit (Fastify API + Web App)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build & test Conduit API
+        working-directory: conduit-backend/api
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm test
+
+      - name: Build & test Conduit Web App
+        working-directory: conduit-web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm test
+

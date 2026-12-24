@@ -1,24 +1,23 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createPublicClient, http, erc20Abi, encodeFunctionData, type Address } from 'viem';
+import { createPublicClient, http, erc20Abi, encodeFunctionData, parseAbi, type Address } from 'viem';
 import { base } from 'viem/chains';
-import type { UserOperation } from 'permissionless/types';
+import type { UserOperation } from 'viem/account-abstraction';
 import {
-  isWithinSponsorshipLimit,
-  logSponsorship,
-  sponsorUserOperation,
-  submitUserOperation,
-} from '../../../paymaster/src/index';
+  defaultPaymasterAdapter,
+  type PaymasterAdapter,
+} from '../../../paymaster/src/index.js';
+import { BASE_ALLOWLIST_TOKENS, BASE_CHAIN_ID, isAllowlistedBaseToken } from './allowlist.js';
 
-// ─── Schemas ──────────────────────────────────────────────────────────────────
+const EthAddressSchema = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 
 const BalanceQuerySchema = z.object({
-  address: z.string().startsWith('0x').length(42),
+  address: EthAddressSchema,
   chainId: z.coerce.number().int().positive(),
 });
 
 const UserOpSchema = z.object({
-  sender:               z.string().startsWith('0x'),
+  sender:               EthAddressSchema,
   nonce:                z.string(),
   callData:             z.string().startsWith('0x'),
   callGasLimit:         z.string().optional(),
@@ -37,10 +36,10 @@ const UserOpSchema = z.object({
 
 const SendBodySchema = z.object({
   userOp:         UserOpSchema,
-  tokenAddress:   z.string().startsWith('0x').length(42),
-  to:             z.string().startsWith('0x').length(42),
-  amount:         z.string().regex(/^\d+$/),
-  accountAddress: z.string().startsWith('0x').length(42),
+  tokenAddress:   EthAddressSchema,
+  to:             EthAddressSchema,
+  amount:         z.string().regex(/^[1-9]\d*$/),
+  accountAddress: EthAddressSchema,
 });
 
 const SubmitBodySchema = z.object({
@@ -54,42 +53,61 @@ const SubmitBodySchema = z.object({
   }),
 });
 
-// ─── Base token allowlist for balance reads ────────────────────────────────────
+// Standard ERC-4337 Smart Account execute(dest, value, func) ABI wrapper.
+const SMART_ACCOUNT_EXECUTE_ABI = parseAbi([
+  'function execute(address dest, uint256 value, bytes func) external',
+]);
 
-const ALLOWED_TOKENS = [
-  { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', symbol: 'USDC',  name: 'USD Coin',             decimals: 6  },
-  { address: '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42', symbol: 'EURC',  name: 'Euro Coin',             decimals: 6  },
-  { address: '0x4200000000000000000000000000000000000006', symbol: 'WETH',  name: 'Wrapped Ether',         decimals: 18 },
-  { address: '0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf', symbol: 'cbBTC', name: 'Coinbase Wrapped BTC',  decimals: 8  },
-] as const;
+export function encodeSmartAccountErc20Transfer(
+  tokenAddress: Address,
+  to: Address,
+  amount: bigint,
+): `0x${string}` {
+  const erc20TransferData = encodeFunctionData({
+    abi: erc20Abi,
+    functionName: 'transfer',
+    args: [to, amount],
+  });
+  return encodeFunctionData({
+    abi: SMART_ACCOUNT_EXECUTE_ABI,
+    functionName: 'execute',
+    args: [tokenAddress, 0n, erc20TransferData],
+  });
+}
+
+export interface WalletRouterOptions {
+  paymaster?: PaymasterAdapter;
+  localDemo?: boolean;
+}
 
 const publicClient = createPublicClient({ chain: base, transport: http(process.env.BASE_RPC_URL) });
 
-// ─── Routes ───────────────────────────────────────────────────────────────────
+export async function walletRouter(app: FastifyInstance, opts: WalletRouterOptions = {}) {
+  const paymaster = opts.paymaster ?? defaultPaymasterAdapter;
+  const localDemo = opts.localDemo ?? process.env.CONDUIT_LOCAL_DEMO === 'true';
 
-export async function walletRouter(app: FastifyInstance) {
-  /**
-   * GET /api/wallet/balances
-   *
-   * Returns allowlisted ERC-20 balances via viem multicall on Base.
-   * Previously proxied to an external indexer; replaced with direct RPC
-   * so no separate indexer service is needed at launch.
-   */
   app.get('/balances', { preHandler: [app.authenticate] }, async (req, reply) => {
     const params = BalanceQuerySchema.safeParse(req.query);
     if (!params.success) {
       return reply.status(400).send({ error: 'invalid_params' });
     }
-    if (params.data.chainId !== 8453) {
+    if (params.data.chainId !== BASE_CHAIN_ID) {
       return reply.status(400).send({ error: 'unsupported_chain' });
+    }
+
+    if (localDemo) {
+      return reply.send([
+        { token: BASE_ALLOWLIST_TOKENS[0], balance: '2450000000', balanceUsd: 2450.0 },
+        { token: BASE_ALLOWLIST_TOKENS[2], balance: '650000000000000000', balanceUsd: 2223.0 },
+      ]);
     }
 
     const address = params.data.address as Address;
 
     try {
       const results = await publicClient.multicall({
-        contracts: ALLOWED_TOKENS.map((token) => ({
-          address: token.address as Address,
+        contracts: BASE_ALLOWLIST_TOKENS.map((token) => ({
+          address: token.address,
           abi:     erc20Abi,
           functionName: 'balanceOf' as const,
           args:    [address],
@@ -97,15 +115,11 @@ export async function walletRouter(app: FastifyInstance) {
         allowFailure: true,
       });
 
-      const balances = ALLOWED_TOKENS
+      const balances = BASE_ALLOWLIST_TOKENS
         .map((token, i) => {
           const result = results[i];
           const balance = result?.status === 'success' ? String(result.result as bigint) : '0';
-          return {
-            token:      { ...token, chainId: params.data.chainId, isAllowlisted: true },
-            balance,
-            balanceUsd: 0,  // USD conversion left to client; avoids a price-oracle dependency
-          };
+          return { token, balance, balanceUsd: 0 };
         })
         .filter((b) => b.balance !== '0');
 
@@ -116,13 +130,6 @@ export async function walletRouter(app: FastifyInstance) {
     }
   });
 
-  /**
-   * POST /api/wallet/send
-   *
-   * Builds the ERC-20 transfer calldata for the requested amount, applies
-   * Pimlico paymaster sponsorship, and returns the unsigned userOpHash.
-   * The client then signs with their passkey and calls /api/wallet/submit.
-   */
   app.post('/send', { preHandler: [app.authenticate] }, async (req, reply) => {
     const parsed = SendBodySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -131,59 +138,64 @@ export async function walletRouter(app: FastifyInstance) {
 
     const { userOp, tokenAddress, to, amount, accountAddress } = parsed.data;
 
-    // Only allow transfers to/from allowlisted tokens to limit paymaster abuse
-    const isAllowlisted = ALLOWED_TOKENS.some(
-      (t) => t.address.toLowerCase() === tokenAddress.toLowerCase()
-    );
-    if (!isAllowlisted) {
+    if (userOp.sender.toLowerCase() !== accountAddress.toLowerCase()) {
+      return reply.status(400).send({ error: 'sender_address_mismatch' });
+    }
+
+    if (!isAllowlistedBaseToken(tokenAddress)) {
       return reply.status(400).send({ error: 'token_not_allowlisted' });
     }
 
-    const withinLimit = await isWithinSponsorshipLimit(accountAddress).catch(() => true);
+    let withinLimit = false;
+    try {
+      withinLimit = await paymaster.isWithinSponsorshipLimit(accountAddress);
+    } catch (err) {
+      req.log.error({ err }, 'sponsorship limit check failed — failing closed');
+      return reply.status(503).send({ error: 'sponsorship_check_unavailable' });
+    }
     if (!withinLimit) {
       return reply.status(429).send({ error: 'sponsorship_limit_exceeded' });
     }
 
-    // Inject correct ERC-20 calldata — the client sent an unsigned op with empty callData
-    const callData = encodeFunctionData({
-      abi:          erc20Abi,
-      functionName: 'transfer',
-      args:         [to as Address, BigInt(amount)],
-    });
+    // Wrap ERC-20 transfer inside SmartAccount.execute(token, 0, transferCalldata)
+    // because ERC-4337 EntryPoint calls userOp.callData on the smart account itself.
+    const callData = encodeSmartAccountErc20Transfer(
+      tokenAddress as Address,
+      to as Address,
+      BigInt(amount),
+    );
 
-    const opWithCallData = { ...userOp, callData } as unknown as UserOperation<'v0.7'>;
+    const opWithCallData = { ...userOp, callData } as unknown as UserOperation<'0.7'>;
 
-    let result: { sponsoredOp: UserOperation<'v0.7'>; userOpHash: `0x${string}` };
     try {
-      result = await sponsorUserOperation(opWithCallData);
+      const result = await paymaster.sponsorUserOperation(opWithCallData);
+      return reply.send({ userOpHash: result.userOpHash, sponsoredOp: result.sponsoredOp });
     } catch (err) {
       req.log.error({ err }, 'sponsorUserOperation failed for send');
-      return reply.status(502).send({ error: 'sponsorship_failed', detail: (err as Error).message });
+      return reply.status(502).send({
+        error: 'sponsorship_failed',
+        detail: err instanceof Error ? err.message : 'bundler error',
+      });
     }
-
-    return reply.send({ userOpHash: result.userOpHash, sponsoredOp: result.sponsoredOp });
   });
 
-  /**
-   * POST /api/wallet/submit
-   *
-   * Accepts a fully-signed UserOperation (from either /send or direct transfer),
-   * submits to Pimlico bundler, and returns the on-chain tx hash.
-   */
   app.post('/submit', { preHandler: [app.authenticate] }, async (req, reply) => {
     const parsed = SubmitBodySchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: 'invalid_body', detail: parsed.error.flatten() });
     }
 
-    const typedOp = parsed.data.userOp as unknown as UserOperation<'v0.7'>;
+    const typedOp = parsed.data.userOp as unknown as UserOperation<'0.7'>;
 
     let txHash: `0x${string}`;
     try {
-      txHash = await submitUserOperation(typedOp);
+      txHash = await paymaster.submitUserOperation(typedOp);
     } catch (err) {
       req.log.error({ err }, 'UserOperation submission failed (wallet/submit)');
-      return reply.status(502).send({ error: 'submit_failed', detail: (err as Error).message });
+      return reply.status(502).send({
+        error: 'submit_failed',
+        detail: err instanceof Error ? err.message : 'bundler error',
+      });
     }
 
     const gasUsed =
@@ -191,21 +203,21 @@ export async function walletRouter(app: FastifyInstance) {
       BigInt(typedOp.verificationGasLimit ?? '0') +
       BigInt(typedOp.preVerificationGas ?? '0');
 
-    logSponsorship(typedOp.sender, txHash, gasUsed).catch((err) => {
+    paymaster.logSponsorship(typedOp.sender, txHash, gasUsed).catch((err) => {
       req.log.error({ err }, 'sponsorship_log write failed');
     });
 
     return reply.send({ txHash });
   });
 
-  /**
-   * GET /api/wallet/tx/:txHash
-   * Returns basic on-chain transaction status using the Base public RPC.
-   */
   app.get('/tx/:txHash', { preHandler: [app.authenticate] }, async (req, reply) => {
     const { txHash } = req.params as { txHash: string };
     if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
       return reply.status(400).send({ error: 'invalid_tx_hash' });
+    }
+
+    if (localDemo) {
+      return reply.send({ status: 'confirmed', blockNumber: '24891204', gasUsed: '142850' });
     }
 
     try {

@@ -107,12 +107,17 @@ pub unsafe extern "C" fn conduit_x25519_dh(
     let mut secret_arr = [0u8; 32];
     secret_arr.copy_from_slice(secret_bytes);
     let secret = StaticSecret::from(secret_arr);
+    secret_arr.zeroize();
 
     let mut public_arr = [0u8; 32];
     public_arr.copy_from_slice(public_bytes);
     let public = X25519Public::from(public_arr);
 
     let shared = secret.diffie_hellman(&public);
+    // Reject low-order public keys that produce an all-zero shared secret (RFC 7748 §6.1).
+    if !shared.was_contributory() {
+        return ERR_INVALID_KEY;
+    }
     out_slice.copy_from_slice(shared.as_bytes());
     OK
 }
@@ -240,10 +245,7 @@ pub unsafe extern "C" fn conduit_aes_gcm_encrypt(
         Some(s) => s,
         None => return ERR_INVALID_INPUT,
     };
-    let pt = match slice_from_raw(plaintext, plaintext_len) {
-        Some(s) => s,
-        None => return ERR_INVALID_INPUT,
-    };
+    let pt = slice_from_raw_allow_empty(plaintext, plaintext_len);
     let ad = slice_from_raw_allow_empty(aad, aad_len);
 
     let cipher = match Aes256Gcm::new_from_slice(key_bytes) {
@@ -311,11 +313,13 @@ pub unsafe extern "C" fn conduit_aes_gcm_decrypt(
     };
 
     let out_len = ciphertext_len - 16;
-    let out_slice = match slice_mut_from_raw(pt_out, out_len) {
-        Some(s) => s,
-        None => return ERR_INVALID_INPUT,
-    };
-    out_slice.copy_from_slice(&plaintext);
+    if out_len > 0 {
+        let out_slice = match slice_mut_from_raw(pt_out, out_len) {
+            Some(s) => s,
+            None => return ERR_INVALID_INPUT,
+        };
+        out_slice.copy_from_slice(&plaintext);
+    }
     OK
 }
 

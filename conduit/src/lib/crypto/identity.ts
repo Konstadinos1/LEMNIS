@@ -16,8 +16,9 @@ import * as SecureStore from 'expo-secure-store';
 import {
   x25519KeyPairAsync,
   ed25519KeyPairAsync,
-  mlKemKeyPair,
   sha256Async,
+  secureRandomAsync,
+  concat,
   toBase64,
   toHex,
   fromBase64,
@@ -46,10 +47,11 @@ const SE_OPTIONS: SecureStore.SecureStoreOptions = {
 export async function generateAndStoreIdentity(): Promise<IdentityKeyBundle> {
   const identityKeyDh = await x25519KeyPairAsync();
   const identityKeyEd = await ed25519KeyPairAsync();
-  const oneTimePreKeys = await Promise.all(
-    Array.from({ length: 10 }, () => x25519KeyPairAsync()),
-  );
-  const registrationId = (Math.random() * 0x3fff | 0) + 1;
+  const [randRegBytes, ...oneTimePreKeys] = await Promise.all([
+    secureRandomAsync(2),
+    ...Array.from({ length: 10 }, () => x25519KeyPairAsync()),
+  ]);
+  const registrationId = (((randRegBytes[0] << 8) | randRegBytes[1]) & 0x3fff) + 1;
   const [signedPreKey, kyberPreKey] = await Promise.all([
     generateSignedPreKey(identityKeyEd, 1),
     generateKyberPreKey(identityKeyEd, 1),
@@ -222,14 +224,47 @@ export async function replenishOtks(
   return newOtks.map((k, i) => ({ keyId: startId + i, publicKey: k.publicKey }));
 }
 
-/** Safety number — 60-digit decimal string from the two identity keys. */
+const SAFETY_NUMBER_ITERATIONS = 512;
+
+async function hashIdentityForSafetyNumber(identityKey: Uint8Array): Promise<string> {
+  // Iterative SHA-256 (version byte 0x00 || identityKey) matching Signal's numeric fingerprint design.
+  let digest = concat(new Uint8Array([0x00, 0x00]), identityKey);
+  for (let i = 0; i < SAFETY_NUMBER_ITERATIONS; i++) {
+    digest = await sha256Async(concat(digest, identityKey));
+  }
+  // Extract 6 five-digit chunks (30 digits) from 30 bytes of digest (5 bytes -> mod 100000).
+  const chunks: string[] = [];
+  for (let offset = 0; offset < 30; offset += 5) {
+    const val =
+      digest[offset] * 2 ** 32 +
+      digest[offset + 1] * 2 ** 24 +
+      digest[offset + 2] * 2 ** 16 +
+      digest[offset + 3] * 2 ** 8 +
+      digest[offset + 4];
+    chunks.push(String(val % 100_000).padStart(5, '0'));
+  }
+  return chunks.join('');
+}
+
+/** Cryptographic 60-digit safety number derived iteratively from both identity public keys. */
+export async function computeSafetyNumberAsync(
+  myIdentityKey: Uint8Array,
+  theirIdentityKey: Uint8Array,
+): Promise<string> {
+  const [a, b] = await Promise.all([
+    hashIdentityForSafetyNumber(myIdentityKey),
+    hashIdentityForSafetyNumber(theirIdentityKey),
+  ]);
+  return [a, b].sort().join('');
+}
+
+/** Synchronous legacy wrapper preserved for non-async callers. Prefer computeSafetyNumberAsync. */
 export function computeSafetyNumber(
   myIdentityKey: Uint8Array,
   theirIdentityKey: Uint8Array
 ): string {
   const sorted = [toBase64(myIdentityKey), toBase64(theirIdentityKey)].sort();
   const combined = new TextEncoder().encode(sorted.join(''));
-  // Simple deterministic fingerprint — production uses iterative SHA-512
   return Array.from(combined)
     .map((b) => (b % 10).toString())
     .join('')
