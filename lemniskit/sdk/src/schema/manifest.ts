@@ -213,12 +213,24 @@ function collectManifestWarnings(manifest: LemnisManifest): string[] {
   return warnings;
 }
 
-const STARTER_INSTANCE = 'm7i.large';
 /** Fargate has no instance size to copy. */
 const STARTER_FARGATE_SIZE = { vcpu: 2, memoryGiB: 8 };
 
+export interface StarterOptions {
+  /** The AWS instance type the customer runs today, or "fargate". */
+  awsInstance?: string;
+  storageGiB?: number;
+  /** Monthly traffic to the internet. */
+  egressGiB?: number;
+  /** Monthly data the service would still read from AWS. */
+  fromAwsGiB?: number;
+}
+
 /** A commented lemnis.yaml sized like the AWS instance the customer runs today. */
-export function createStarterManifestYaml(projectName: string, awsInstance = STARTER_INSTANCE): string {
+export function createStarterManifestYaml(
+  projectName: string,
+  { awsInstance = 'm7i.large', storageGiB = 20, egressGiB = 500, fromAwsGiB = 50 }: StarterOptions = {},
+): string {
   const today = awsInstance.toLowerCase().trim();
   const size = today === FARGATE ? STARTER_FARGATE_SIZE : findAwsInstance(today);
   if (!size) throw new Error(unknownInstanceMessage(awsInstance));
@@ -236,7 +248,7 @@ services:
 ${withComment('    image: nginx:1.27', 'your container image')}
     cpu: ${size.vcpu}
     memory: ${memory}
-    storage: 20Gi
+    storage: ${storageGiB}Gi
     expose:
 ${withComment('      - port: 80', 'the port your container listens on')}
 ${withComment('        as: 80', 'publish it on the internet')}
@@ -245,8 +257,8 @@ ${withComment('    env:', 'never put passwords or keys here')}
     today:
 ${withComment(`      aws: ${today}`, 'what it runs on now, or "fargate"; remove if unsure')}
     usage:
-${withComment('      egress: 500Gi', 'monthly traffic to the internet')}
-${withComment('      from_aws: 50Gi', 'monthly data it still reads from AWS (RDS, S3)')}
+${withComment(`      egress: ${egressGiB}Gi`, 'monthly traffic to the internet')}
+${withComment(`      from_aws: ${fromAwsGiB}Gi`, 'monthly data it still reads from AWS (RDS, S3)')}
 `;
 }
 

@@ -25,11 +25,17 @@ describe('@lemnis/sdk — manifest schema & validation', () => {
 
   it('starts from any AWS instance the customer runs today', () => {
     for (const { id, vcpu, memoryGiB } of AWS_INSTANCES) {
-      const { manifest } = parseLemnisYaml(createStarterManifestYaml('shop', id));
+      const { manifest } = parseLemnisYaml(createStarterManifestYaml('shop', { awsInstance: id }));
       const { api } = manifest.services;
       expect([api.today?.aws, api.cpu, parseSizeToMiB(api.memory)]).toEqual([id, vcpu, memoryGiB * 1024]);
     }
-    expect(() => createStarterManifestYaml('shop', 'm5d.large')).toThrow(/unknown AWS instance "m5d\.large"/);
+    expect(() => createStarterManifestYaml('shop', { awsInstance: 'm5d.large' })).toThrow(/unknown AWS instance "m5d\.large"/);
+  });
+
+  it('starts with the disk and traffic the customer already knows', () => {
+    const yaml = createStarterManifestYaml('shop', { storageGiB: 250, egressGiB: 0, fromAwsGiB: 75 });
+    const { api } = parseLemnisYaml(yaml).manifest.services;
+    expect([api.storage, api.usage]).toEqual(['250Gi', { egress: '0Gi', from_aws: '75Gi' }]);
   });
 
   it('warns when secret-like env keys or unpinned image tags are present', () => {

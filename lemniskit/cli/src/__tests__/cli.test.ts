@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -132,6 +132,23 @@ services:
     const { manifest } = parseLemnisYaml(written);
     expect(manifest.project).toBe('payments-core');
     expect(logSpy).toHaveBeenCalled();
+  });
+
+  it('init --aws sizes the file like the server that runs today, or explains an unknown one', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'lemnis-cli-'));
+    const outFile = join(tempDir, 'lemnis.yaml');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await createCliProgram().parseAsync(['node', 'lemniskit', 'init', 'shop', '--aws', 'm5d.large', '-o', outFile]);
+    expect(process.exitCode).toBe(1);
+    expect(String(errSpy.mock.calls[0]?.[0])).toMatch(/unknown AWS instance "m5d\.large"/);
+    expect(existsSync(outFile)).toBe(false);
+
+    process.exitCode = 0;
+    await createCliProgram().parseAsync(['node', 'lemniskit', 'init', 'shop', '--aws', 'c7i.xlarge', '-o', outFile]);
+    expect(process.exitCode).toBe(0);
+    expect(parseLemnisYaml(readFileSync(outFile, 'utf8')).manifest.services.api).toMatchObject({ cpu: 4, memory: '8Gi' });
   });
 
   it('validate rejects malformed manifests with non-zero exit code', async () => {

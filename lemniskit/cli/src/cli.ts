@@ -77,16 +77,22 @@ export function createCliProgram(): Command {
     .command('init [project-name]')
     .description('Generate a validated starter lemnis.yaml manifest')
     .option('-o, --out <file>', 'Output manifest path', DEFAULT_MANIFEST_FILE)
+    .option('--aws <instance>', 'Size it like the AWS instance you run today (e.g. m7i.large), or "fargate"')
     .option('--force', 'Overwrite an existing manifest file', false)
-    .action((projectName: string | undefined, opts: { out: string; force: boolean }) => {
+    .action((projectName: string | undefined, opts: { out: string; aws?: string; force: boolean }) => {
       const targetPath = resolve(process.cwd(), opts.out);
       if (existsSync(targetPath) && !opts.force) {
         console.error(chalk.red(`Error: ${targetPath} already exists. Pass --force to overwrite.`));
         process.exitCode = 1;
         return;
       }
-      const yaml = createStarterManifestYaml(projectName ?? 'my-lemnis-app');
-      writeFileSync(targetPath, yaml, 'utf8');
+      try {
+        const yaml = createStarterManifestYaml(projectName ?? 'my-lemnis-app', { awsInstance: opts.aws });
+        writeFileSync(targetPath, yaml, 'utf8');
+      } catch (err) {
+        fail('Could not create the file', err);
+        return;
+      }
       console.log(chalk.green(`Created ${opts.out}`));
       console.log(chalk.gray('Next steps:'));
       console.log(chalk.gray(`  1. lemniskit validate -f ${opts.out}`));
