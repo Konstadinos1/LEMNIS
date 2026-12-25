@@ -18,11 +18,11 @@
 | H100 inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $5,030.40 | $5,103.43 | $8,082.71 | $2,488.44 | 50% to 69% |
 | A100 80GB inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $2,512.54 | $2,689.32 | $3,708.22 | $1,402.20 | 44% to 62% |
 
-List prices without a contract: AWS (us-east-1, 2026-12-24), Azure (East US, 2026-11-20) and Google Cloud (us-central1, 2026-12-17). Akash prices checked 2026-12-24. LEMNIS numbers include our 20% markup and stay estimates until an Akash provider bids.
+List prices without a contract: AWS (us-east-1, 2026-12-24), Azure (East US, 2026-12-25) and Google Cloud (us-central1, 2026-12-17). Akash prices checked 2026-12-24. LEMNIS numbers include our 20% markup and stay estimates until an Akash provider bids.
 
 **When your cloud is the better choice:**
 
-- **You can sign up for three years.** AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Google Cloud for a small web API or a service with a lot of memory. We have no 3-year prices for Azure yet.
+- **You can sign up for three years.** AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Azure for a service with a lot of memory or an A100; Google Cloud for a small web API or a service with a lot of memory.
 - **LEMNIS would save you less than half:** an A100 on AWS (44%), an A100 on Azure (47%) and a service with a lot of memory on Google Cloud (41%). It then runs only if a provider bids lower or you accept a smaller saving.
 - **You store files.** 100 GiB costs $2.30 a month on Amazon S3 and about $114.31 on the Internet Computer.
 

@@ -62,6 +62,15 @@ export async function secondList(cloud, region) {
   return servers;
 }
 
+/** Record a price, refusing to guess when the list holds two different ones. */
+export function setPrice(prices, name, price) {
+  const known = prices.get(name);
+  if (known !== undefined && known !== price) {
+    throw new Error(`${name} has two prices (${known} and ${price}); the row filter is too loose`);
+  }
+  prices.set(name, price);
+}
+
 /** Prints every price on which the two lists disagree, for a person to look at before committing. */
 export function printDifferences(prices, second) {
   const both = prices.filter(([name]) => second.has(name));

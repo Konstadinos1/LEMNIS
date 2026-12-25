@@ -50,7 +50,7 @@ LEMNIS is in development and not open for customers. This document describes the
 
 This version replaces numbers that had no source and claims that the code did not back.
 
-1. **Prices have sources (§11).** AWS numbers come from Amazon's official price list, Azure and Google Cloud numbers from public lists made from Microsoft's and Google's price APIs, Akash numbers from Akash's own provider software and price pages. The estimator computes the price table, and a test compares it with this document.
+1. **Prices have sources (§11).** AWS and Azure numbers come from Amazon's and Microsoft's official price lists, Google Cloud numbers from a public list made from Google's price API, Akash numbers from Akash's own provider software and price pages. The estimator computes the price table, and a test compares it with this document.
 2. **Savings corrected (§11.4).** Against AWS, a small web API saves an estimated 62%, not 69%, because it is now compared with the cheapest AWS server that fits. An H100 saves 50%, not 58%: v3.1 used `$2.40` an hour without a source and counted only a quarter of the CPU and memory cost.
 3. **ICP storage corrected (§7.1).** 100 GiB costs about $114.31 a month, not `$44.60`. That is about 50 times the price of Amazon S3.
 4. **The price limit is enforced on chain (§5.2, §6.4).** Before, a request could carry any limit. `compute` now refuses a limit above half of the price at the customer's cloud unless the customer accepts a smaller saving, refuses a lease without a price, and never revives a closed or failed deployment.
@@ -553,7 +553,7 @@ ICP CYCLES DEPOSITS (native canister runtime)      ─▶ ALLOWLISTED CHARGERS O
 
 ## 11.3 Where the Prices Come From
 
-Scripts generate the prices of AWS (us-east-1, 2026-12-24) from Amazon's official price list, and those of Azure (East US, 2026-11-20) and Google Cloud (us-central1, 2026-12-17) from public lists made from Microsoft's and Google's price APIs. Akash publishes no such list, so its prices were checked by hand: Akash prices checked 2026-12-24.
+Scripts generate the prices of AWS (us-east-1, 2026-12-24) and Azure (East US, 2026-12-25) from Amazon's and Microsoft's official price lists, and those of Google Cloud (us-central1, 2026-12-17) from a public list made from Google's price API. Akash publishes no such list, so its prices were checked by hand: Akash prices checked 2026-12-24.
 
 | Resource | Price | Source |
 |----------|-------|--------|
@@ -580,7 +580,7 @@ Scripts generate the prices of AWS (us-east-1, 2026-12-24) from Amazon's officia
 
 **When the customer's cloud is the better choice:**
 
-- **With a 3-year contract**, AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Google Cloud for a small web API or a service with a lot of memory. We have no 3-year prices for Azure yet.
+- **With a 3-year contract**, AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Azure for a service with a lot of memory or an A100; Google Cloud for a small web API or a service with a lot of memory.
 - **LEMNIS would save less than half** for an A100 on AWS (44%), an A100 on Azure (47%) and a service with a lot of memory on Google Cloud (41%). It then runs only if a provider bids lower or the customer accepts a smaller saving.
 - **Very small servers and files** belong on the customer's cloud. 100 GiB of files cost $2.30 a month on Amazon S3 and about $114.31 on the Internet Computer.
 

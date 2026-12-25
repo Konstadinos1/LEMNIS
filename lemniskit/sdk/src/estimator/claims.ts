@@ -22,17 +22,12 @@ export function cheaperWithContract(): string {
     const { threeYearMonthlyUsd } = clouds[cloud];
     return threeYearMonthlyUsd !== null && threeYearMonthlyUsd < lemnisMonthlyUsd;
   });
-  const cheaper = losses.map(({ cloud, rows }, index) => {
-    const work = orList(rows.map(({ id }) => IN_A_SENTENCE[id]));
-    return `${CLOUDS[cloud].name} ${index === 0 ? 'is then cheaper ' : ''}for ${work}`;
-  });
-  return [cheaper.join('; '), ...contractPricesMissing()].join('. ');
-}
-
-/** Saying nothing about a cloud would read as "never cheaper there". */
-function contractPricesMissing(): string[] {
-  const missing = CLOUD_IDS.filter((cloud) => referenceEstimates().every(({ clouds }) => clouds[cloud].threeYearMonthlyUsd === null));
-  return missing.length === 0 ? [] : [`We have no 3-year prices for ${andList(missing.map((cloud) => CLOUDS[cloud].name))} yet`];
+  return losses
+    .map(({ cloud, rows }, index) => {
+      const work = orList(rows.map(({ id }) => IN_A_SENTENCE[id]));
+      return `${CLOUDS[cloud].name} ${index === 0 ? 'is then cheaper ' : ''}for ${work}`;
+    })
+    .join('; ');
 }
 
 /** Where LEMNIS is cheaper but breaks its promise: "an A100 on AWS (44%) and an A100 on Azure (47%)". */

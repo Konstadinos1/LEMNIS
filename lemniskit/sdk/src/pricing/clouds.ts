@@ -61,6 +61,7 @@ export interface Cloud {
   /** What this cloud calls its price without a contract. */
   readonly listPrice: string;
   readonly region: string;
+  /** The day the price list is from, or was read if it has no date of its own. */
   readonly pricesPublished: string;
   /** 2 vCPU and 8 GiB, the size of a small web API. */
   readonly typicalServer: string;
@@ -86,24 +87,6 @@ export interface Cloud {
 const AWS_FREE_TRAFFIC_GIB = 100;
 const AWS_FARGATE_FREE_DISK_GIB = 20;
 
-// https://azure.microsoft.com/pricing/details/data-transfers/ (read 2026-12-25)
-const AZURE_FREE_TRAFFIC_GIB = 100;
-/** "Routing preference: internet", cheaper than Microsoft's own network. */
-const AZURE_INTERNET_TIERS: readonly TrafficTier[] = [
-  { upToGiB: 10_240, perGiB: 0.08 },
-  { upToGiB: 51_200, perGiB: 0.065 },
-  { upToGiB: 153_600, perGiB: 0.06 },
-  { upToGiB: null, perGiB: 0.04 },
-];
-const AZURE_DEFAULT_TIERS: readonly TrafficTier[] = [
-  { upToGiB: 10_240, perGiB: 0.087 },
-  { upToGiB: 51_200, perGiB: 0.083 },
-  { upToGiB: 153_600, perGiB: 0.07 },
-  { upToGiB: null, perGiB: 0.05 },
-];
-/** Premium SSD v2. https://www.lucidity.cloud/blog/azure-disk-pricing (read 2026-12-25) */
-const AZURE_DISK_GIB_MONTH_USD = 0.0803;
-
 /** Standard Tier, cheaper than the default. https://cloud.google.com/network-tiers/pricing (read 2026-12-25) */
 const GOOGLE_INTERNET_TIERS: readonly TrafficTier[] = [
   { upToGiB: 200, perGiB: 0 },
@@ -123,7 +106,7 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     pricesPublished: AWS_PRICES_PUBLISHED,
     typicalServer: 'm7i.large',
     dataServices: 'RDS, S3',
-    families: 'the C, M, R and T families up to 64 vCPU, and fargate',
+    families: 'most servers in the C, M, R and T families up to 64 vCPU, and fargate',
     gpuServerNames: /^[gp]/,
     servers: toServers(AWS_INSTANCE_ROWS, { burstable: /^t\d/, arm: /^[a-z]+\d+g/ }),
     containerService: {
@@ -149,13 +132,13 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     pricesPublished: AZURE_PRICES_PUBLISHED,
     typicalServer: 'D2as_v5',
     dataServices: 'Azure SQL, Blob Storage',
-    families: 'the A, B, D, E and F series up to 64 vCPU',
+    families: 'most servers in the A, B, D, E and F series up to 64 vCPU',
     namePrefix: 'Standard_',
     gpuServerNames: /^n/,
     servers: toServers(AZURE_SERVER_ROWS, { burstable: /^B/, arm: /^[A-Z]+\d+p/ }),
-    diskGiBMonthUsd: AZURE_DISK_GIB_MONTH_USD,
-    internetTiers: afterFree(AZURE_FREE_TRAFFIC_GIB, AZURE_INTERNET_TIERS),
-    readBackTiers: AZURE_DEFAULT_TIERS,
+    diskGiBMonthUsd: AZURE_PRICES.diskGibMonth,
+    internetTiers: AZURE_PRICES.egressTiers,
+    readBackTiers: AZURE_PRICES.defaultEgressTiers.filter(({ perGiB }) => perGiB > 0),
     gpus: perGpu(AZURE_PRICES.gpus),
   },
   google: {
@@ -166,7 +149,7 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     pricesPublished: GOOGLE_PRICES_PUBLISHED,
     typicalServer: 'e2-standard-2',
     dataServices: 'Cloud SQL, Cloud Storage',
-    families: 'the C, E, N and T series up to 64 vCPU',
+    families: 'most servers in the C, E, N and T series up to 64 vCPU',
     gpuServerNames: /^(?:a|g[2-9])/,
     servers: toServers(GOOGLE_SERVER_ROWS, { burstable: /^(?:e2-(?:micro|small|medium)|f1|g1)/, arm: /^(?:t2a|c4a|n4a)-/ }),
     diskGiBMonthUsd: GOOGLE_DISK_GIB_MONTH_USD,
@@ -201,7 +184,7 @@ function toServers(rows: readonly ServerRow[], is: { burstable: RegExp; arm: Reg
   }));
 }
 
-/** Price lists start counting after the free amount; people count from zero. */
+/** Amazon's list starts counting after the free amount; people count from zero. */
 function afterFree(freeGiB: number, tiers: readonly TrafficTier[]): TrafficTier[] {
   const shifted = tiers.map(({ upToGiB, perGiB }) => ({ upToGiB: upToGiB === null ? null : upToGiB + freeGiB, perGiB }));
   return [{ upToGiB: freeGiB, perGiB: 0 }, ...shifted];

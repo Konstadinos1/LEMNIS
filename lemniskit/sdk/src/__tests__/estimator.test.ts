@@ -169,8 +169,9 @@ describe('traffic', () => {
     ['azure', '500Gi', 400 * 0.08],
     ['google', '500Gi', 300 * 0.085],
     // 20 TiB is 20,480 GiB. AWS and Azure count their steps after the free amount, Google from zero.
+    // The first step is 10,240 GiB at AWS and 10,000 at Azure.
     ['aws', '20Ti', 10_240 * 0.09 + 10_140 * 0.085],
-    ['azure', '20Ti', 10_240 * 0.08 + 10_140 * 0.065],
+    ['azure', '20Ti', 10_000 * 0.08 + 10_380 * 0.065],
     ['google', '20Ti', 10_040 * 0.085 + 10_240 * 0.065],
   ])('at %s, %s to the internet uses the free amount first and then the volume prices', (cloud, egress, usd) => {
     expect(traffic(cloud, `egress: ${egress}`).clouds[0].egressMonthlyUsd).toBeCloseTo(usd, 2);

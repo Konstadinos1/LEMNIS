@@ -16,6 +16,7 @@ import {
   printDifferences,
   rowsAsTypeScript,
   secondList,
+  setPrice,
   writePriceFile,
 } from './shared.mjs';
 
@@ -36,15 +37,6 @@ const FARGATE = {
 const GPU_INSTANCES = new Set(Object.values(GPU_MACHINES).map((m) => m.instance));
 
 const priceRows = (url, mightMatch) => csvRows(url, { firstColumn: 'SKU', mightMatch });
-
-/** Record a price, refusing to guess when the list holds two different ones. */
-function setPrice(prices, name, price) {
-  const known = prices.get(name);
-  if (known !== undefined && known !== price) {
-    throw new Error(`${name} has two on-demand prices (${known} and ${price}); the row filter is too loose`);
-  }
-  prices.set(name, price);
-}
 
 async function publishedAt() {
   const index = await download(`${OFFERS}/AmazonEC2/current/region_index.json`);

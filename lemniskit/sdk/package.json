@@ -15,7 +15,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "prices:refresh": "node scripts/refresh-aws-prices.mjs && node scripts/refresh-google-prices.mjs"
+    "prices:refresh": "node scripts/refresh-aws-prices.mjs && node scripts/refresh-azure-prices.mjs && node scripts/refresh-google-prices.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {

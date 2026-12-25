@@ -46,13 +46,45 @@ it("AWS's prices come from Amazon's own list", () => {
 
 describe("Azure's prices", () => {
   it('are those of the servers people know from their bill', () => {
-    expect(perMonth(AZURE_SERVER_ROWS, 'D2as_v5')).toMatchObject({ vcpu: 2, memoryGiB: 8, monthly: 62.78 });
+    // Three years of a D2as v5 cost $893 in total, which is $24.81 a month.
+    expect(perMonth(AZURE_SERVER_ROWS, 'D2as_v5')).toEqual({ vcpu: 2, memoryGiB: 8, monthly: 62.78, threeYear: 24.81 });
     for (const id of ['B2ms', 'DS2_v2', 'D2s_v3', 'E4s_v5', 'F2s_v2']) expect(perMonth(AZURE_SERVER_ROWS, id).monthly).toBeGreaterThan(0);
+  });
+
+  it('take the savings plan for older servers, which Microsoft sells no reservation for', () => {
+    expect(perMonth(AZURE_SERVER_ROWS, 'D2s_v3').threeYear).toBe(32.94); // 0.04512 an hour
+    expect(AZURE_SERVER_ROWS.filter(([, , , , threeYear]) => threeYear === null)).toEqual([]);
+  });
+
+  it('include the servers that came after v5', () => {
+    expect(perMonth(AZURE_SERVER_ROWS, 'D2as_v6')).toEqual({ vcpu: 2, memoryGiB: 8, monthly: 66.28, threeYear: 25.19 });
+    expect(perMonth(AZURE_SERVER_ROWS, 'E4s_v6')).toMatchObject({ vcpu: 4, memoryGiB: 32 });
+    expect(perMonth(AZURE_SERVER_ROWS, 'F2als_v7')).toMatchObject({ vcpu: 2, memoryGiB: 4 });
   });
 
   it('take each GPU from the machine that holds just one', () => {
     expect(AZURE_PRICES.gpus.h100).toMatchObject({ instance: 'NC40ads_H100_v5', gpus: 1, machineHourly: 6.98 });
+    expect(AZURE_PRICES.gpus.h100.threeYearMachineHourly).toBeCloseTo(3.839, 3); // $100,889 for three years
     expect(AZURE_PRICES.gpus.a100).toMatchObject({ instance: 'NC24ads_A100_v4', gpus: 1, machineHourly: 3.673 });
+    expect(AZURE_PRICES.gpus.a100.threeYearMachineHourly).toBeCloseTo(1.363, 3); // $35,821
+  });
+
+  it('come with the price of a disk and of traffic, in the steps Microsoft counts', () => {
+    expect(AZURE_PRICES.diskGibMonth).toBe(0.0803);
+    expect(AZURE_PRICES.egressTiers).toEqual([
+      { upToGiB: 100, perGiB: 0 },
+      { upToGiB: 10_100, perGiB: 0.08 },
+      { upToGiB: 50_100, perGiB: 0.065 },
+      { upToGiB: 150_100, perGiB: 0.06 },
+      { upToGiB: null, perGiB: 0.04 },
+    ]);
+    expect(AZURE_PRICES.defaultEgressTiers).toEqual([
+      { upToGiB: 100, perGiB: 0 },
+      { upToGiB: 10_335, perGiB: 0.087 },
+      { upToGiB: 51_295, perGiB: 0.083 },
+      { upToGiB: 153_695, perGiB: 0.07 },
+      { upToGiB: null, perGiB: 0.05 },
+    ]);
   });
 });
 

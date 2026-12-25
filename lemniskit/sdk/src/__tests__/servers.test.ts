@@ -103,10 +103,10 @@ describe('a server LEMNIS has no price for', () => {
 
   it('is explained with a suggestion and what LEMNIS does know', () => {
     expect(unknownServerMessage('aws', 'm5d.large')).toBe(
-      'unknown AWS server "m5d.large". Did you mean m5.large or m5a.large? LEMNIS knows the C, M, R and T families up to 64 vCPU, and fargate',
+      'unknown AWS server "m5d.large". Did you mean m5.large or m5a.large? LEMNIS knows most servers in the C, M, R and T families up to 64 vCPU, and fargate',
     );
     expect(unknownServerMessage('google', 'x9')).toBe(
-      'unknown Google Cloud server "x9". LEMNIS knows the C, E, N and T series up to 64 vCPU',
+      'unknown Google Cloud server "x9". LEMNIS knows most servers in the C, E, N and T series up to 64 vCPU',
     );
   });
 
