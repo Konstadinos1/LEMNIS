@@ -366,7 +366,7 @@ services:
     ]);
     const saving = screen.getByRole('region', { name: /Your saving/i });
     expect(saving).toHaveTextContent('Azure and Google Cloud, pay as you go');
-    expect(saving).toHaveTextContent(/Azure prices were published .*Google Cloud prices were published/);
+    expect(saving).toHaveTextContent(/Azure prices are from .*Google Cloud prices are from/);
   });
 });
 

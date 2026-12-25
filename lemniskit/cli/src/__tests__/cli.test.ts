@@ -27,7 +27,7 @@ describe('@lemnis/lemniskit CLI', () => {
   ] as const)('compares with %s in that cloud’s own words', (cloud, title, column, baseline) => {
     const table = tableFor(createStarterManifestYaml('billing-api', { cloud }));
     expect(table).toContain(`LEMNIS estimate vs ${title}`);
-    expect(table).toContain(`${CLOUDS[cloud].name} prices published ${CLOUDS[cloud].pricesPublished}`);
+    expect(table).toContain(`${CLOUDS[cloud].name} prices of ${CLOUDS[cloud].pricesPublished}`);
     for (const text of [column, baseline, `from_${cloud}`, 'TOTAL']) expect(table).toContain(text);
   });
 

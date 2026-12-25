@@ -38,10 +38,10 @@ export function formatEstimateTable(est: ProjectSavingsEstimate): string {
       `${est.totalSavedPercent}%`,
     ],
   };
-  const published = est.clouds.map(({ cloud, pricesPublished }) => `${CLOUDS[cloud].name} prices published ${pricesPublished}`);
+  const cloudPrices = est.clouds.map(({ cloud, pricesPublished }) => `${CLOUDS[cloud].name} prices of ${pricesPublished}`);
   return [
     `LEMNIS estimate vs ${comparedWith(est)} (${andList(clouds.map(({ region }) => region))}) · markup ${est.markupPercent}%`,
-    [...published, `Akash prices checked ${est.akashPricesCheckedAt}`].join(' · '),
+    [...cloudPrices, `Akash prices checked ${est.akashPricesCheckedAt}`].join(' · '),
     '',
     ...aligned(rows),
     ...(est.notes.length > 0 ? [''] : []),

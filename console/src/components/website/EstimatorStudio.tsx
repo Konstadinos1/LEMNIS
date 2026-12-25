@@ -163,7 +163,7 @@ function Saving({ estimate, isOutdated, children }: SavingProps) {
           <li key={note}>{note}</li>
         ))}
         <li>
-          {clouds.map(({ cloud, pricesPublished }) => `${CLOUDS[cloud].name} prices were published ${formatDay(pricesPublished)}. `)}
+          {clouds.map(({ cloud, pricesPublished }) => `${CLOUDS[cloud].name} prices are from ${formatDay(pricesPublished)}. `)}
           Akash prices were checked {formatDay(akashPricesCheckedAt)}.
         </li>
       </ul>
