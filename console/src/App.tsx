@@ -1,81 +1,67 @@
-import { useEffect, useState } from 'react';
-import { ConsoleApp, type ConsoleTab } from './components/console/ConsoleApp';
+import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_CLOUD } from '@lemnis/sdk';
+import { ConsoleApp } from './components/console/ConsoleApp';
 import { ArchitectureExplorer } from './components/website/ArchitectureExplorer';
+import { CheckSite } from './components/website/CheckSite';
 import { EstimatorStudio } from './components/website/EstimatorStudio';
 import { LandingPage } from './components/website/LandingPage';
-import { TopNav, type SiteRoute } from './components/website/TopNav';
+import { SiteFooter } from './components/website/SiteFooter';
+import { TopNav } from './components/website/TopNav';
 import { WhitepaperReader } from './components/website/WhitepaperReader';
-import { MANIFEST_PRESETS } from './data/whitepaperContent';
-import { loadProtocol28State, type Protocol28State } from './runtime/protocol28Store';
+import { manifestPresets } from './data/manifestPresets';
+import { type ConsoleTab, type SiteRoute, hrefOf, readLocation } from './routes';
 
-const VALID_ROUTES = new Set<SiteRoute>(['home', 'estimator', 'architecture', 'whitepaper', 'console']);
-
-function readRouteFromHash(): SiteRoute {
-  const clean = window.location.hash.replace(/^#\/?/, '').split('/')[0] as SiteRoute;
-  return VALID_ROUTES.has(clean) ? clean : 'home';
-}
+const PAGE_TITLES: Record<SiteRoute, string> = {
+  home: 'LEMNIS: move your containers, cut your cloud bill in half',
+  estimator: 'Estimator · LEMNIS',
+  architecture: 'How it is built · LEMNIS',
+  whitepaper: 'Whitepaper · LEMNIS',
+  console: 'Demo console · LEMNIS',
+  check: 'Check this site · LEMNIS',
+};
 
 export function App() {
-  const [route, setRoute] = useState<SiteRoute>(() => readRouteFromHash());
-  const [consoleInitialTab, setConsoleInitialTab] = useState<ConsoleTab>('overview');
-  const [state, setState] = useState<Protocol28State>(() => loadProtocol28State());
-  const [draftManifestYaml, setDraftManifestYaml] = useState<string>(MANIFEST_PRESETS[0].yaml);
+  const [{ route, consoleTab }, setLocation] = useState(() => readLocation(window.location.hash));
+  const [manifestYaml, setManifestYaml] = useState(() => manifestPresets(DEFAULT_CLOUD)[0].yaml);
 
   useEffect(() => {
-    function handleHashChange() {
-      setRoute(readRouteFromHash());
-    }
+    const handleHashChange = () => setLocation(readLocation(window.location.hash));
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  function navigate(nextRoute: SiteRoute) {
-    window.location.hash = nextRoute === 'home' ? '#/' : `#/${nextRoute}`;
-    setRoute(nextRoute);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
+  useFreshPage(route, consoleTab);
 
-  function handleInspectInEstimator(yaml: string) {
-    setDraftManifestYaml(yaml);
-    navigate('estimator');
-  }
-
-  function handleSendToConsoleDeploy(yaml: string) {
-    setDraftManifestYaml(yaml);
-    setConsoleInitialTab('compute');
-    navigate('console');
+  function openWith(yaml: string, nextRoute: SiteRoute, nextTab?: ConsoleTab) {
+    setManifestYaml(yaml);
+    window.location.hash = hrefOf(nextRoute, nextTab);
   }
 
   return (
     <>
-      <TopNav currentRoute={route} onNavigate={navigate} />
-
-      {route === 'home' && (
-        <LandingPage onNavigate={navigate} onDeployPreset={handleInspectInEstimator} />
-      )}
-
+      <TopNav currentRoute={route} />
+      {route === 'home' && <LandingPage onOpenEstimate={(yaml) => openWith(yaml, 'estimator')} />}
       {route === 'estimator' && (
-        <EstimatorStudio
-          initialYaml={draftManifestYaml}
-          onSendToConsole={handleSendToConsoleDeploy}
-        />
+        <EstimatorStudio yaml={manifestYaml} onYamlChange={setManifestYaml} onTryInConsole={(yaml) => openWith(yaml, 'console', 'compute')} />
       )}
-
-      {route === 'architecture' && <ArchitectureExplorer onNavigate={navigate} />}
-
-      {route === 'whitepaper' && <WhitepaperReader onNavigate={navigate} />}
-
-      {route === 'console' && (
-        <ConsoleApp
-          state={state}
-          setState={setState}
-          draftManifestYaml={draftManifestYaml}
-          onDraftChange={setDraftManifestYaml}
-          initialTab={consoleInitialTab}
-        />
-      )}
+      {route === 'architecture' && <ArchitectureExplorer />}
+      {route === 'whitepaper' && <WhitepaperReader />}
+      {route === 'console' && <ConsoleApp tab={consoleTab} manifestYaml={manifestYaml} onYamlChange={setManifestYaml} />}
+      {route === 'check' && <CheckSite />}
+      <SiteFooter />
     </>
   );
 }
 
-export default App;
+/** Do what a browser does on a real page load: new title, back to the top, focus on the content. */
+function useFreshPage(route: SiteRoute, consoleTab: ConsoleTab) {
+  const page = hrefOf(route, consoleTab);
+  const shownPage = useRef(page);
+  useEffect(() => {
+    document.title = PAGE_TITLES[route];
+    if (shownPage.current === page) return;
+    shownPage.current = page;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    document.querySelector('main')?.focus({ preventScroll: true });
+  }, [route, page]);
+}

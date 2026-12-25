@@ -1,58 +1,67 @@
-# LEMNIS Security, Confidentiality & Compliance
+# LEMNIS security
 
-This document clearly separates **security controls implemented and tested in Protocol 28 today** from the **target production compliance roadmap**.
+LEMNIS is in development and holds no customer data yet. This page says what the code prevents today, what it does not, and what has to happen before launch.
 
----
+## 1. What the canisters prevent
 
-## 1. Implemented Protocol 28 Security Controls
+The tests in `protocol-28/tests/` compile each canister, load the real program and call it as its owner, a stranger, the administrator and someone without an identity.
 
-Verified by automated compilation and regression tests in `protocol-28/tests/`:
+| Canister | Protection |
+|---|---|
+| All five | Refuse callers without an identity on every change and every private read. Keep their data across upgrades. |
+| `identity` | Only owners change who is in an organization. The last owner cannot leave, and nobody but the founder can remove the founder. An invite code works once, for ten minutes, and only while the person who made it is still an owner. |
+| `compute` | Refuses a price limit above half of the price at the customer's cloud unless the customer accepts a smaller saving, and any lease above the limit. Only the bridge and the administrator can report on a deployment. A closed or failed deployment cannot come back and cost money. |
+| `billing` | Only programs on a public list can charge an account; the list starts empty. The same usage report is charged once, and the same payment credited once. Credit never goes below zero. The markup cannot go above 25%. |
+| `storage` | Buckets are private until their owner opens them. No crafted name reaches another bucket. At most 2 MiB per object and 64 MiB per bucket. |
+| `database` | Only the owner of a table can change it. Others cannot read it, except the administrator for support. |
 
-| Canister | Implemented Safeguards |
-|----------|------------------------|
-| **`identity`** | Rejects anonymous principal (`2vxsx-fae`) on all mutations & private reads; Organization RBAC (`#owner`, `#developer`, `#viewer`); guards against demoting/removing last owner; single-use 10-minute link codes consumed immediately on redemption; controller-only `getUserCount()`. |
-| **`compute`** | Rejects anonymous callers; owner/controller-only reads (`getInstance`, `listInstances`, `getDeployment`); strict resource & memory bounds (`64 MiB–64 GiB` instances, `100m–64000m` CPU, `≤ 8` GPUs); strict state-machine transitions (`#terminated` cannot be restarted/stopped); tracks explicitly attached cycles; enforces on-chain 50% savings bid cap (`actualHourlyMicroUsd <= maxHourlyMicroUsd`); bridge/controller-only reconciliation. |
-| **`storage`** | Eliminates path-traversal and cross-bucket collisions via nested `OrderedMap<BucketId, OrderedMap<ObjectKey, StorageObject>>`; enforces DNS-safe bucket names (`[a-z0-9-]`, 3–63 chars) and rejects leading `/` or `..` keys; private-by-default ACLs (`isPublic = false`); exact `objectCount`/`totalSize` accounting across overwrites and deletes; 2 MiB object & 64 MiB bucket quotas. |
-| **`database`** | Eliminates unauthenticated `update()`/`delete()` holes and table prefix leakage via nested `OrderedMap<TableName, OrderedMap<RecordId, Record>>`; enforces strict table ownership on all reads and writes; deduplicates `queryByField` matches; accurate `recordCount`; bounded field counts and text lengths. |
-| **`billing`** | Eliminates public `charge()` drain via controller-managed `authorizedChargers` allowlist (empty by default, rejects anonymous); idempotent `recordUsage()` prevents double-charging on retry; micro-USD integer arithmetic; on-chain 25% markup cap (`2500 bps`); owner/controller-only `getBalance()`; accurate configurable cycle pricing (`$1.40 / 1T cycles`). |
-| **All Five** | `persistent actor` with `OrderedMap` for upgrade persistence; all constants & error strings declared `transient let` so updates apply across canister upgrades. |
+## 2. Known gaps
 
----
+- **No outside expert has reviewed the code**, and the five canisters do not run on the public network yet.
+- **The operator controls the canisters.** They can read what the canisters store and replace their code. [GOVERNANCE.md](GOVERNANCE.md) describes how a DAO takes this over later.
+- **Limits count per account, and anyone can make many accounts.** Before launch, storing data and asking for deployments has to require credit.
+- **`database` limits the number and length of fields**, not the total size of a table.
+- **Team roles only count inside `identity`.** A deployment, bucket or account still belongs to one person.
+- **`compute` takes the cloud price from the request.** A wrong price weakens that customer's own limit, nobody else's.
+- **`billing` remembers which payments it credited**, but not who did it or when.
 
-## 2. Confidentiality Threat Model (Critical)
+## 3. Secrets
 
-- **ICP Canister State Is NOT Confidential:** ICP subnet node providers can inspect canister memory. **Never store plaintext secrets, API keys, passwords, or private keys in canister state.**
-- **Akash Container Environments Are Provider-Visible:** Akash providers have host-level access to standard containers. Document `lemnis.yaml` `env` variables as non-secret configuration; load production secrets via external KMS/Vault over mTLS or attested TEE providers.
-- **Akash Operator Key Isolation:** The operator's Akash API key / wallet resides exclusively in the off-chain `akash-bridge` (Phase 1) and transitions to ICP Chain-Key ECDSA (`sign_with_ecdsa`) in Phase 2 — never hardcoded in git or plaintext canister memory.
+- **Canisters cannot keep secrets.** The companies that run Internet Computer nodes can read a canister's memory. Never store passwords, keys or personal data there.
+- **Akash providers can read your container.** They run the server, so they can see its memory and environment variables. Use `env` in `lemnis.yaml` for ordinary settings only; `lemniskit validate` warns about names that look like secrets. Let your container fetch real secrets from your own vault when it starts, or choose a provider with confidential computing.
+- **Your `lemnis.yaml` stays in your browser.** The estimator and the demo console send it nowhere, and the website loads nothing from other companies.
+- **The key to LEMNIS's Akash wallet stays with the bridge**, outside the Internet Computer and outside git. Later the canisters are meant to sign themselves, with a key that nobody holds (Chain-Key ECDSA).
 
----
+## 4. The website
 
-## 3. Defense-in-Depth Architecture
+The website sends nothing about its visitors anywhere. The demo console keeps its sample data in the visitor's own browser. On the Internet Computer ([WEBSITE.md](WEBSITE.md)):
 
-- **Layer 1 (Ingress):** Direct certified HTTPS via ICP Boundary Nodes (zero single point of censorship) + optional Enterprise Edge/WAF for customers requiring managed DDoS mitigation.
-- **Layer 2 (Identity):** Internet Identity (FIDO2 WebAuthn) for browser Console + local `0600` Ed25519 keys for headless CLI/CI.
-- **Layer 3 (Authorization):** On-chain `Principal.equal` ownership checks, Org RBAC, and `Principal.isController` admin gating.
-- **Layer 4 (Transport & Encryption):** TLS 1.3 everywhere; client-side envelope encryption / KMS for sensitive payloads.
-- **Layer 5 (Runtime):** WebAssembly sandboxing (ICP) + OCI container isolation (Akash).
+- **The network signs every file**, and the server behind `icp.net` checks the signature before it passes a file on. Visitors have to trust that server: whoever runs it could block the site, or change it on the way. The `raw` form of the address skips the check, so never link to it.
+- **Pages may load nothing from other addresses**, and no other site may show them in a frame. The browser enforces this, on this copy only (`console/public/_headers`).
+- **The owner's key controls the site** and stays on the owner's computer. The key on GitHub can only change the files of the site. We tried to make it add an owner, allow another uploader, and stop, delete or replace the program: all refused.
+- **Anyone who can merge to `main` can change the site.** "Check this site" shows which public version is online. It does not say whether that version is good.
 
----
+## 5. Target design
 
-## 4. Target Production Compliance Roadmap
+1. **Network:** certified HTTPS straight from the Internet Computer, with an optional firewall in front for customers who need one.
+2. **Identity:** Internet Identity in the browser, a local key file for the command line. *Not built yet.*
+3. **Permission:** ownership checks in every canister *(built)* and team roles across all of them *(not built yet)*.
+4. **Encryption:** TLS on every connection, and encryption on the customer's side for anything sensitive.
+5. **Isolation:** WebAssembly on the Internet Computer, containers on Akash.
 
-*None of the certifications below are currently held; they are planned milestones prior to Enterprise GA.*
+## 6. Reviews and certificates
 
-| Framework | Status | Target Milestone |
-|-----------|--------|------------------|
-| Third-Party Motoko Security Audit | Planned | Pre-Mainnet Launch |
-| GDPR Region Pinning (`region` selector) | In Progress | Q1 Year 1 |
-| SOC 2 Type I | Planned | Q2 Year 1 |
-| SOC 2 Type II | Planned | Q4 Year 1 |
-| ISO 27001 | Planned | Year 2 |
+LEMNIS holds none of these today.
 
----
+| What | When |
+|---|---|
+| Review of the canisters by an outside security expert | Before customers' money or data go in |
+| Choosing the region of a deployment (`region`), for GDPR | Q1 Year 1, in progress |
+| SOC 2 Type I | Q4 Year 1 |
+| SOC 2 Type II and ISO 27001 | Year 2 |
 
-## 5. Reporting Vulnerabilities
+## 7. Report a problem
 
-Email: `security@lemnis.cloud` (or open a private GitHub Security Advisory on `Konstadinos1/LEMNIS`).
+Please write to `security@lemnis.cloud` and do not open a public issue.
 
-*See [ARCHITECTURE.md](ARCHITECTURE.md#section-12-security-confidentiality--compliance) for full security architecture.*
+*The [whitepaper](ARCHITECTURE.md#section-12-security-confidentiality--compliance) has the full security design.*

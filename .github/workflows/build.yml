@@ -5,6 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+# Merges are handled one after the other, so that an older version of the website never replaces a newer one.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'main' || github.run_id }}
+
+env:
+  ICP_CLI: '@icp-sdk/icp-cli@1.11.0'
+
 jobs:
   canisters-dfx:
     name: Type-check Motoko canisters (dfx)
@@ -46,3 +56,88 @@ jobs:
 
       - name: Run all test suites
         run: npm test
+
+  website:
+    name: Try the website on a private Internet Computer
+    runs-on: ubuntu-latest
+    outputs:
+      site_id: ${{ steps.online.outputs.site_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install icp-cli
+        run: npm install --global "$ICP_CLI"
+
+      - name: Start a private network
+        env:
+          ICP_CLI_GITHUB_TOKEN: ${{ github.token }} # without it, GitHub may refuse the download
+        run: icp network start --background
+
+      - name: Build the website and put it there
+        run: icp deploy
+
+      - name: Compare what it serves with the build
+        run: npm run check:site http://website.local.localhost:8000
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website
+          path: console/dist
+          include-hidden-files: true # an own web address needs .well-known/ic-domains
+
+      - name: Look up the ID of the website on the real network
+        id: online
+        run: |
+          ids=.icp/data/mappings/ic.ids.json
+          if [ -f "$ids" ]; then
+            echo "site_id=$(node -p "require('./$ids').website")" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The website is not on the Internet Computer yet. docs/WEBSITE.md explains how to put it there."
+          fi
+
+  publish:
+    name: Publish the website on the Internet Computer
+    needs: [canisters-dfx, workspace, website]
+    if: github.event_name == 'push' && needs.website.outputs.site_id != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: website
+      url: https://${{ needs.website.outputs.site_id }}.icp.net
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install icp-cli
+        run: npm install --global "$ICP_CLI"
+
+      # These are the files that were just tested. No other package is installed here, because this job holds the key.
+      - uses: actions/download-artifact@v4
+        with:
+          name: website
+          path: console/dist
+
+      - name: Upload the website with the upload-only key
+        env:
+          ICP_PUBLISH_KEY: ${{ secrets.ICP_PUBLISH_KEY }}
+        run: |
+          if [ -z "$ICP_PUBLISH_KEY" ]; then
+            echo "::error::The secret ICP_PUBLISH_KEY is missing, so this version is not online. docs/WEBSITE.md explains how to add it."
+            exit 1
+          fi
+          icp identity import publisher --from-pem <(echo "$ICP_PUBLISH_KEY") --storage plaintext
+          icp sync website --environment ic --identity publisher
+
+      - name: Compare what visitors get with the tested files
+        env:
+          SITE: https://${{ needs.website.outputs.site_id }}.icp.net
+        run: |
+          sleep 20 # the servers in between may keep a page for 10 seconds
+          npm run check:site "$SITE"

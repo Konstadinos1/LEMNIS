@@ -10,7 +10,11 @@ yarn-error.log
 
 # ICP/DFINITY
 .dfx/
+.icp/cache/
 canister_ids.json
+
+# Vercel
+.vercel/
 
 # Build outputs
 dist/

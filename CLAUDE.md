@@ -1,6 +1,6 @@
 # CLAUDE.md — LEMNIS
 
-Guidance for AI coding agents working in this repository. Verified against the codebase in November 2026.
+Guidance for AI coding agents working in this repository. Checked against the code in December 2026.
 
 ---
 
@@ -9,11 +9,12 @@ Guidance for AI coding agents working in this repository. Verified against the c
 LEMNIS is an npm workspace monorepo (`Node >= 22`, ESM, strict TypeScript) plus five Motoko canisters:
 
 - **`protocol-28/{identity,compute,storage,database,billing}/main.mo`** — Five `persistent actor` Motoko canisters on `mo:base/OrderedMap` (zero compiler errors and zero warnings).
-- **`protocol-28/tests/`** — Automated Vitest suite using `motoko@3.20.0` to type-check, generate Candid `.did`, compile to real ICP WebAssembly, and assert security invariants across all five canisters.
-- **`lemniskit/sdk/` (`@lemnis/sdk`)** — Zod-validated `lemnis.yaml` parser, verified Nov 2026 AWS/Akash/ICP pricing catalog, honest savings estimator (including `from_aws` data gravity & 3-yr AWS Savings Plan disclosures), deterministic Akash SDL v2.0 generator, and Protocol 28 Candid IDL bindings (`@icp-sdk/core`).
-- **`lemniskit/cli/` (`@lemnis/lemniskit`)** — Real CLI (`init`, `validate`, `estimate`, `sdl`, `status`, `deploy`) powered by `@lemnis/sdk`. Zero mock echo stubs remain.
-- **`console/` (`@lemnis/console`)** — Vite + React + TypeScript + Vanilla CSS web application outputting to `console/dist` (matching `dfx.json`'s `console` assets canister). Houses the public LEMNIS Website, interactive Estimator & SDL Studio, Protocol 28 Explorer, Whitepaper v3.1 Reader, and interactive Cloud Console App.
-- **`docs/`** — Audited Whitepaper v3.1 (`ARCHITECTURE.md`), `PRICING.md`, `SECURITY.md`, `GOVERNANCE.md`, and `ROADMAP.md`.
+- **`protocol-28/tests/`** — Vitest suite that compiles each canister with `motoko@3.20.0`, compares its Candid interface with the SDK bindings, then loads the real WebAssembly (`ic-host.ts`) and calls it as owner, stranger, controller, bridge and anonymous, also across upgrades. Compiled canisters need Node 24; on Node 22 `npm test` fetches a pinned Node 24 for this suite only.
+- **`lemniskit/sdk/` (`@lemnis/sdk`)** — `lemnis.yaml` parser, price catalog, savings estimator, Akash SDL v2.0 generator, and Protocol 28 Candid IDL bindings (`@icp-sdk/core`). `pricing/clouds.ts` holds everything that differs between AWS, Azure and Google Cloud. Their server prices are generated (`npm run prices:refresh -w @lemnis/sdk`); Akash prices are entered by hand in `pricing/catalog.ts` with their source and date. The CLI and the console import the compiled `dist`, so rebuild the SDK after changing it.
+- **`lemniskit/cli/` (`@lemnis/lemniskit`)** — `init` (also from an AWS, Azure or Google Cloud server), `validate`, `estimate`, `sdl`, `status`, `deploy`. `deploy` shows the plan and exits with an error, because the bridge does not exist yet. `bin.ts` starts the program and `cli.ts` only defines it. The package is not on npm: run `npm run lemniskit -- <command>`.
+- **`console/` (`@lemnis/console`)** — Vite + React + TypeScript + vanilla CSS, built to `console/dist`. Website, estimator, Protocol 28 explorer, whitepaper reader, and a demo console. The demo console runs on sample data in the browser and makes no canister calls. Vercel and the Internet Computer serve the same files; `icp.yaml` describes the second one. The build must stay the same on every computer, because `npm run check:site <address>` compares a live copy with a visitor's own build. `versionStamp.ts` writes the commit into the page source.
+- **`docs/`** — Whitepaper v3.2 (`ARCHITECTURE.md`), `PRICING.md`, `SECURITY.md`, `GOVERNANCE.md`, `ROADMAP.md`, and `WEBSITE.md` (putting the website online and keeping it there).
+- **Not built yet:** `akash-bridge`, sign-in, payments. The five canisters are not on the Internet Computer mainnet, and no container has run on Akash. The website is on the mainnet once `.icp/data/mappings/ic.ids.json` exists; only the owner puts it there.
 
 ---
 
@@ -41,11 +42,17 @@ npm install
 # Run all automated tests (canisters Wasm/Candid + SDK + CLI + Console)
 npm test
 
-# Build SDK, CLI, and Console (produces console/dist for dfx deploy)
+# Build SDK, CLI, and Console (the website ends up in console/dist)
 npm run build
 
-# Run the Website & Cloud Console locally
+# Run the website and demo console locally (http://localhost:5173)
 npm run dev:console
+
+# Run the CLI from the repository (after npm run build)
+npm run lemniskit -- estimate -f lemnis.yaml
+
+# Try the website on a private Internet Computer (npm install --global @icp-sdk/icp-cli)
+icp network start --background && icp deploy && npm run check:site http://website.local.localhost:8000
 
 # Type-check canisters with dfx (when dfx is installed)
 for c in identity compute storage database billing; do dfx build --check "$c"; done
@@ -58,4 +65,6 @@ for c in identity compute storage database billing; do dfx build --check "$c"; d
 - TypeScript strict mode, ESM, named constants at top of file, functions concise (<= 40 lines), comments explain **why**.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`), one logical change per commit.
 - Never push directly to `main` — open draft PRs on feature branches (`feat/...`, `fix/...`).
-- Keep `README.md`, `CLAUDE.md`, and `docs/` synchronized whenever behavior or pricing changes.
+- Keep `README.md`, `CLAUDE.md`, and `docs/` synchronized whenever behavior or pricing changes. `published-prices.test.ts` compares the price tables and the "when to stay with your cloud" sentences in the documents with the estimator and prints what to copy.
+- Pages may not contain inline scripts or styles, or load anything from another address: `console/public/_headers` makes browsers block it on the Internet Computer copy. Vercel does not read that file.
+- Every public number needs a source and a date. Say "planned" about anything that does not exist yet, and never call the code audited or a saving guaranteed.

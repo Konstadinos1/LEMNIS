@@ -23,7 +23,7 @@ persistent actor Billing {
         creditsMicroUsd: Nat;        // Prepaid USD credits (1 USD = 1_000_000 micro-USD)
         grantedMicroUsd: Nat;        // Lifetime granted USD credits
         spentMicroUsd: Nat;          // Lifetime billed USD credits
-        awsEquivalentMicroUsd: Nat;  // Lifetime AWS on-demand equivalent for savings tracking
+        cloudEquivalentMicroUsd: Nat; // Lifetime list price at the customer's cloud, for savings tracking
         createdAt: Time.Time;
     };
 
@@ -34,21 +34,21 @@ persistent actor Billing {
         cyclesCharged: Nat;
         akashCostMicroUsd: Nat;
         chargedMicroUsd: Nat;
-        awsEquivalentMicroUsd: Nat;
+        cloudEquivalentMicroUsd: Nat;
         timestamp: Time.Time;
     };
 
     public type SavingsSummary = {
         remainingCreditsMicroUsd: Nat;
         spentMicroUsd: Nat;
-        awsEquivalentMicroUsd: Nat;
+        cloudEquivalentMicroUsd: Nat;
         savedMicroUsd: Nat;
         markupBps: Nat;
     };
 
     public type CyclePrice = {
         cyclesPerICP: Nat;
-        microUsdPerTrillionCycles: Nat; // 1_400_000 = $1.40 per 1T cycles
+        microUsdPerTrillionCycles: Nat; // 1_370_000 = $1.37 per 1T cycles
     };
 
     public type UsageChargeResult = {
@@ -59,9 +59,9 @@ persistent actor Billing {
 
     // Named constants & error strings (transient so edits apply across upgrades).
     transient let DEFAULT_CYCLES_PER_ICP : Nat = 1_000_000_000_000;          // 1T cycles baseline
-    transient let DEFAULT_MICRO_USD_PER_TRILLION_CYCLES : Nat = 1_400_000;   // ~$1.40 per 1T cycles (1 XDR)
+    transient let DEFAULT_MICRO_USD_PER_TRILLION_CYCLES : Nat = 1_370_000;   // ~$1.37 per 1T cycles (1 XDR), as in the SDK
     transient let DEFAULT_MARKUP_BPS : Nat = 2_000;                          // 20.00%
-    transient let MAX_MARKUP_BPS : Nat = 2_500;                              // 25.00% ceiling protects >50% savings
+    transient let MAX_MARKUP_BPS : Nat = 2_500;                              // 25.00%; the saving itself is protected by the price limit in compute
     transient let BPS_DENOMINATOR : Nat = 10_000;
     transient let MAX_USAGE_HISTORY_PER_USER : Nat = 1_000;
     transient let MAX_KEY_LEN : Nat = 128;
@@ -75,6 +75,8 @@ persistent actor Billing {
     transient let ERR_ANONYMOUS_CHARGER : Text = "The anonymous principal cannot be an authorized charger";
     transient let ERR_INSUFFICIENT_BALANCE : Text = "Insufficient balance";
     transient let ERR_MARKUP_TOO_HIGH : Text = "Markup cannot exceed 2500 bps (25%)";
+    transient let ERR_INVALID_REFERENCE : Text = "Payment reference must be 1-128 characters";
+    transient let ERR_ALREADY_CREDITED : Text = "This payment was already credited";
 
     // Map operations (transient: function records are non-stable).
     transient let principalOps = Map.Make<Principal>(Principal.compare);
@@ -87,6 +89,8 @@ persistent actor Billing {
     // Idempotency registry preventing duplicate charges on retry.
     var recordedUsageKeys : Map.Map<Text, UsageRecord> = textOps.empty();
     var userUsageHistory : Map.Map<Principal, [UsageRecord]> = principalOps.empty();
+    // References of payments that were credited, so that a retry cannot add the money twice.
+    var creditedReferences : Map.Map<Text, ()> = textOps.empty();
     var markupBps : Nat = DEFAULT_MARKUP_BPS;
     var cyclesPerICP : Nat = DEFAULT_CYCLES_PER_ICP;
     var microUsdPerTrillionCycles : Nat = DEFAULT_MICRO_USD_PER_TRILLION_CYCLES;
@@ -104,7 +108,7 @@ persistent actor Billing {
             creditsMicroUsd = 0;
             grantedMicroUsd = 0;
             spentMicroUsd = 0;
-            awsEquivalentMicroUsd = 0;
+            cloudEquivalentMicroUsd = 0;
             createdAt = Time.now();
         }
     };
@@ -220,7 +224,7 @@ persistent actor Billing {
     public shared(msg) func grantCredits(
         user: Principal,
         amountMicroUsd: Nat,
-        _referenceNote: Text
+        paymentReference: Text
     ) : async Result.Result<Account, Text> {
         if (not Principal.isController(msg.caller)) {
             return #err(ERR_NOT_CONTROLLER);
@@ -230,6 +234,12 @@ persistent actor Billing {
         };
         if (amountMicroUsd == 0) {
             return #err(ERR_ZERO_AMOUNT);
+        };
+        if (paymentReference.size() == 0 or paymentReference.size() > MAX_KEY_LEN) {
+            return #err(ERR_INVALID_REFERENCE);
+        };
+        if (textOps.contains(creditedReferences, paymentReference)) {
+            return #err(ERR_ALREADY_CREDITED);
         };
         let existing = switch (principalOps.get(accounts, user)) {
             case (?acc) { acc };
@@ -241,6 +251,7 @@ persistent actor Billing {
             grantedMicroUsd = existing.grantedMicroUsd + amountMicroUsd;
         };
         accounts := principalOps.put(accounts, user, updated);
+        creditedReferences := textOps.put(creditedReferences, paymentReference, ());
         #ok(updated)
     };
 
@@ -275,7 +286,7 @@ persistent actor Billing {
                     cyclesCharged = amount;
                     akashCostMicroUsd = 0;
                     chargedMicroUsd = 0;
-                    awsEquivalentMicroUsd = 0;
+                    cloudEquivalentMicroUsd = 0;
                     timestamp = Time.now();
                 };
                 appendUserUsage(user, rec);
@@ -290,7 +301,7 @@ persistent actor Billing {
         user: Principal,
         service: Text,
         akashCostMicroUsd: Nat,
-        awsEquivalentMicroUsd: Nat
+        cloudEquivalentMicroUsd: Nat
     ) : async Result.Result<UsageChargeResult, Text> {
         if (not isAuthorizedCharger(msg.caller)) {
             return #err(ERR_UNAUTHORIZED_CHARGER);
@@ -328,7 +339,7 @@ persistent actor Billing {
             account with
             creditsMicroUsd = remaining;
             spentMicroUsd = account.spentMicroUsd + actualDebit;
-            awsEquivalentMicroUsd = account.awsEquivalentMicroUsd + awsEquivalentMicroUsd;
+            cloudEquivalentMicroUsd = account.cloudEquivalentMicroUsd + cloudEquivalentMicroUsd;
         };
         accounts := principalOps.put(accounts, user, updated);
 
@@ -339,7 +350,7 @@ persistent actor Billing {
             cyclesCharged = 0;
             akashCostMicroUsd = akashCostMicroUsd;
             chargedMicroUsd = actualDebit;
-            awsEquivalentMicroUsd = awsEquivalentMicroUsd;
+            cloudEquivalentMicroUsd = cloudEquivalentMicroUsd;
             timestamp = Time.now();
         };
         recordedUsageKeys := textOps.put(recordedUsageKeys, idempotencyKey, rec);
@@ -385,7 +396,7 @@ persistent actor Billing {
         }
     };
 
-    // Compute caller's cumulative savings vs AWS on-demand baseline.
+    // Compute the caller's cumulative savings against the list prices of their cloud.
     public shared query(msg) func getSavingsSummary() : async Result.Result<SavingsSummary, Text> {
         if (Principal.isAnonymous(msg.caller)) {
             return #err(ERR_ANONYMOUS);
@@ -394,15 +405,15 @@ persistent actor Billing {
             case (?a) { a };
             case null { emptyAccount(msg.caller) };
         };
-        let saved : Nat = if (acc.awsEquivalentMicroUsd >= acc.spentMicroUsd) {
-            acc.awsEquivalentMicroUsd - acc.spentMicroUsd
+        let saved : Nat = if (acc.cloudEquivalentMicroUsd >= acc.spentMicroUsd) {
+            acc.cloudEquivalentMicroUsd - acc.spentMicroUsd
         } else {
             0
         };
         #ok({
             remainingCreditsMicroUsd = acc.creditsMicroUsd;
             spentMicroUsd = acc.spentMicroUsd;
-            awsEquivalentMicroUsd = acc.awsEquivalentMicroUsd;
+            cloudEquivalentMicroUsd = acc.cloudEquivalentMicroUsd;
             savedMicroUsd = saved;
             markupBps = markupBps;
         })

@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "node scripts/run-tests.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@icp-sdk/core": "^6.1.1",
     "@types/node": "^22.0.0",
     "motoko": "3.20.0",
     "typescript": "^5.7.0",

@@ -19,6 +19,8 @@
     "test:sdk": "npm test --workspace=@lemnis/sdk",
     "test:cli": "npm test --workspace=@lemnis/lemniskit",
     "test:console": "npm test --workspace=@lemnis/console",
-    "dev:console": "npm run dev --workspace=@lemnis/console"
+    "dev:console": "npm run dev --workspace=@lemnis/console",
+    "check:site": "node console/scripts/check-site.mjs",
+    "lemniskit": "node lemniskit/cli/dist/bin.js"
   }
 }

@@ -1,156 +1,107 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, Search } from 'lucide-react';
-import { WHITEPAPER_SECTIONS } from '../../data/whitepaperContent';
-import type { SiteRoute } from './TopNav';
+import { useState } from 'react';
+import { WHITEPAPER_SECTIONS, WHITEPAPER_VERSION, type WhitepaperSection } from '../../data/whitepaperContent';
+import { DataTable } from '../shared/DataTable';
+import { ReferencePriceTable } from './ReferencePriceTable';
 
-interface WhitepaperReaderProps {
-  onNavigate: (route: SiteRoute) => void;
-}
+const FULL_TEXT_URL = 'https://github.com/Konstadinos1/LEMNIS/blob/main/docs/ARCHITECTURE.md';
 
-export function WhitepaperReader({ onNavigate }: WhitepaperReaderProps) {
-  const [activeId, setActiveId] = useState(WHITEPAPER_SECTIONS[0].id);
+export function WhitepaperReader() {
   const [query, setQuery] = useState('');
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return WHITEPAPER_SECTIONS;
-    return WHITEPAPER_SECTIONS.filter(
-      (sec) =>
-        sec.title.toLowerCase().includes(q) ||
-        sec.summary.toLowerCase().includes(q) ||
-        sec.paragraphs.some((p) => p.toLowerCase().includes(q)) ||
-        (sec.bullets ?? []).some((b) => b.toLowerCase().includes(q)),
-    );
-  }, [query]);
-
-  function scrollToSection(id: string) {
-    setActiveId(id);
-    const el = document.getElementById(`wp-${id}`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+  const wanted = query.trim().toLowerCase();
+  const sections = WHITEPAPER_SECTIONS.filter((section) => textOf(section).toLowerCase().includes(wanted));
 
   return (
-    <main className="container" style={{ paddingTop: 44, paddingBottom: 72 }}>
-      <div className="row-between" style={{ marginBottom: 32, alignItems: 'flex-end' }}>
-        <div className="section-header" style={{ marginBottom: 0 }}>
-          <span className="section-eyebrow">Enterprise Architecture Whitepaper · v3.1 (Audited Nov 2026)</span>
-          <h1 className="section-title">LEMNIS Decentralized Cloud Specification</h1>
-          <p className="section-subtitle">
-            Reconciled against verified November 2026 cloud pricing and the hardened Protocol 28
-            Motoko codebase (<code>docs/ARCHITECTURE.md</code>).
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn-accent btn-sm"
-          onClick={() => onNavigate('console')}
-        >
-          Test in Cloud Console <ArrowRight size={14} />
-        </button>
+    <main className="container page" tabIndex={-1}>
+      <div className="section-header">
+        <h1 className="section-title">The LEMNIS whitepaper</h1>
+        <p className="section-subtitle">
+          Version {WHITEPAPER_VERSION}. This is the short version.{' '}
+          <a className="text-link" href={FULL_TEXT_URL}>
+            Read the full text on GitHub
+          </a>
+          .
+        </p>
       </div>
-
       <div className="whitepaper-layout">
         <aside className="sheet whitepaper-toc stack-sm">
-          <div style={{ position: 'relative' }}>
-            <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--ink-muted)' }} />
-            <input
-              id="whitepaper-search"
-              type="search"
-              className="input"
-              placeholder="Search sections..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              style={{ paddingLeft: 32, fontSize: 13 }}
-            />
-          </div>
-
-          <div style={{ marginTop: 6 }}>
-            {WHITEPAPER_SECTIONS.map((sec) => (
-              <button
-                key={sec.id}
-                type="button"
-                className={`toc-btn ${activeId === sec.id ? 'active' : ''}`}
-                onClick={() => scrollToSection(sec.id)}
-              >
-                <span className="mono" style={{ fontSize: 11, marginRight: 6, opacity: 0.7 }}>{sec.number}</span>
-                {sec.title}
-              </button>
-            ))}
-          </div>
+          <input
+            type="search"
+            className="input"
+            aria-label="Search the whitepaper"
+            placeholder="Search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <Contents sections={sections} />
         </aside>
-
         <div className="stack-lg">
-          {filtered.length === 0 ? (
-            <div className="sheet sheet-pad" style={{ color: 'var(--ink-muted)' }}>
-              No whitepaper sections matched &ldquo;{query}&rdquo;.
-            </div>
-          ) : (
-            filtered.map((sec) => (
-              <article key={sec.id} id={`wp-${sec.id}`} className="sheet sheet-pad stack-md">
-                <div>
-                  <span className="mono" style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 600 }}>
-                    SECTION {sec.number}
-                  </span>
-                  <h2 style={{ fontSize: 24, marginTop: 4 }}>{sec.title}</h2>
-                  <p style={{ color: 'var(--ink-muted)', fontSize: 14, marginTop: 6 }}>{sec.summary}</p>
-                </div>
-
-                {sec.paragraphs.map((p) => (
-                  <p key={p} style={{ color: 'var(--ink-secondary)', fontSize: 15, lineHeight: 1.72 }}>
-                    {p}
-                  </p>
-                ))}
-
-                {sec.bullets && (
-                  <ul style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 8, color: 'var(--ink-secondary)' }}>
-                    {sec.bullets.map((b) => (
-                      <li key={b} style={{ lineHeight: 1.6 }}>{b}</li>
-                    ))}
-                  </ul>
-                )}
-
-                {sec.table && (
-                  <div className="table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 8 }}>
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          {sec.table.headers.map((h) => (
-                            <th key={h}>{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sec.table.rows.map((row, idx) => (
-                          <tr key={idx}>
-                            {row.map((cell, cIdx) => (
-                              <td key={cIdx} style={{ fontSize: 13.5 }}>{cell}</td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {sec.code && (
-                  <div className="stack-sm" style={{ gap: 6 }}>
-                    <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>{sec.code.label}</span>
-                    <pre className="code-block">{sec.code.snippet}</pre>
-                  </div>
-                )}
-
-                {sec.callout && (
-                  <div className={`callout callout-${sec.callout.tone}`}>
-                    <div>
-                      <strong>{sec.callout.title}:</strong> {sec.callout.body}
-                    </div>
-                  </div>
-                )}
-              </article>
-            ))
-          )}
+          {sections.map((section) => (
+            <SectionArticle key={section.id} section={section} />
+          ))}
+          <p role="status" className="empty-note">
+            {sections.length === 0 && `No section mentions “${query.trim()}”.`}
+          </p>
         </div>
       </div>
     </main>
   );
+}
+
+function Contents({ sections }: { sections: readonly WhitepaperSection[] }) {
+  return (
+    <nav aria-label="Sections">
+      {sections.map(({ id, title }) => (
+        <button
+          key={id}
+          type="button"
+          className="toc-btn"
+          onClick={() => document.getElementById(`wp-${id}`)?.scrollIntoView()}
+        >
+          {title}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function SectionArticle({ section }: { section: WhitepaperSection }) {
+  const { id, title, summary, paragraphs, bullets, table, showsPrices, callout } = section;
+  return (
+    <article id={`wp-${id}`} className="sheet sheet-pad stack-md prose">
+      <div>
+        <h2 className="panel-title">{title}</h2>
+        <p className="field-hint">{summary}</p>
+      </div>
+      {paragraphs.map((paragraph) => (
+        <p key={paragraph}>{paragraph}</p>
+      ))}
+      {bullets && (
+        <ul>
+          {bullets.map((bullet) => (
+            <li key={bullet}>{bullet}</li>
+          ))}
+        </ul>
+      )}
+      {table && (
+        <DataTable
+          caption={title}
+          columns={table.headers.map((label) => ({ label }))}
+          rows={table.rows.map((cells) => ({ key: cells[0], cells }))}
+        />
+      )}
+      {showsPrices && <ReferencePriceTable caption={title} />}
+      {callout && (
+        <div className="callout callout-amber">
+          <p>
+            <strong>{callout.title}.</strong> {callout.body}
+          </p>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function textOf({ title, summary, paragraphs, bullets = [], table, callout }: WhitepaperSection): string {
+  const cells = table ? [...table.headers, ...table.rows.flat()] : [];
+  return [title, summary, ...paragraphs, ...bullets, ...cells, callout?.title, callout?.body].join('\n');
 }

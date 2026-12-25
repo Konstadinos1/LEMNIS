@@ -60,6 +60,7 @@ persistent actor Identity {
     transient let MIN_LINK_CODE_LEN : Nat = 16;
     transient let MAX_LINK_CODE_LEN : Nat = 128;
     transient let LINK_CODE_TTL_NS : Int = 600_000_000_000; // 10 minutes
+    transient let MAX_ACTIVE_LINK_CODES_PER_ORG : Nat = 20;
 
     transient let ERR_ANONYMOUS : Text = "Anonymous principal is not permitted";
     transient let ERR_NOT_CONTROLLER : Text = "Unauthorized: controller privileges required";
@@ -71,6 +72,8 @@ persistent actor Identity {
     transient let ERR_NOT_AUTHORIZED : Text = "Not authorized";
     transient let ERR_QUOTA_EXCEEDED : Text = "Resource quota exceeded";
     transient let ERR_INVALID_CODE : Text = "Invalid or expired link code";
+    transient let ERR_TOO_MANY_CODES : Text = "Too many active link codes; wait for one to expire or be used";
+    transient let ERR_FOUNDER_PROTECTED : Text = "Only the founding owner can change their own role";
 
     // Map operations (transient because function records are non-stable).
     transient let userOps = Map.Make<UserId>(Principal.compare);
@@ -150,6 +153,21 @@ persistent actor Identity {
             switch (role) {
                 case (#owner) { count += 1; };
                 case _ {};
+            };
+        };
+        count
+    };
+
+    // Drop expired codes, then count the ones still active for one organization.
+    // Dropping them here keeps unused codes from piling up forever.
+    func countActiveLinkCodes(orgId: OrgId) : Nat {
+        let now = Time.now();
+        var count : Nat = 0;
+        for ((code, record) in textOps.entries(linkCodes)) {
+            if (now > record.expiresAt) {
+                linkCodes := textOps.delete(linkCodes, code);
+            } else if (record.orgId == orgId) {
+                count += 1;
             };
         };
         count
@@ -318,6 +336,10 @@ persistent actor Identity {
                 if (not isOrgOwner(org, msg.caller)) {
                     return #err(ERR_NOT_AUTHORIZED);
                 };
+                // An invited co-owner must not be able to push out the founder.
+                if (Principal.equal(member, org.owner) and not Principal.equal(msg.caller, org.owner)) {
+                    return #err(ERR_FOUNDER_PROTECTED);
+                };
                 let existingRole = findMemberRole(org, member);
                 if (existingRole == null and org.members.size() >= MAX_MEMBERS_PER_ORG) {
                     return #err(ERR_QUOTA_EXCEEDED);
@@ -407,6 +429,9 @@ persistent actor Identity {
                 if (not isOrgOwner(org, msg.caller)) {
                     return #err(ERR_NOT_AUTHORIZED);
                 };
+                if (countActiveLinkCodes(orgId) >= MAX_ACTIVE_LINK_CODES_PER_ORG) {
+                    return #err(ERR_TOO_MANY_CODES);
+                };
                 if (textOps.contains(linkCodes, code)) {
                     return #err("Link code already active");
                 };
@@ -439,6 +464,10 @@ persistent actor Identity {
                 switch (textOps.get(organizations, record.orgId)) {
                     case null { #err(ERR_ORG_NOT_FOUND) };
                     case (?org) {
+                        // A removed owner must not come back with a code they kept.
+                        if (not isOrgOwner(org, record.createdBy)) {
+                            return #err(ERR_INVALID_CODE);
+                        };
                         if (findMemberRole(org, msg.caller) != null) {
                             return #ok(org);
                         };

@@ -1,54 +1,82 @@
-import type { ProjectSavingsEstimate } from '@lemnis/sdk';
+import {
+  CLOUDS,
+  type CloudId,
+  type ProjectSavingsEstimate,
+  andList,
+  cloudNames,
+  formatUsd,
+  listPriceName,
+} from '@lemnis/sdk';
 
-export function formatUsd(amount: number): string {
-  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+const NO_SAVING = '—';
 
 function pad(text: string, width: number, right = false): string {
-  if (text.length >= width) return text.slice(0, width);
-  const gap = ' '.repeat(width - text.length);
+  const gap = ' '.repeat(Math.max(0, width - text.length));
   return right ? `${gap}${text}` : `${text}${gap}`;
 }
 
+const MIN_WIDTHS = [14, 28, 12, 13, 8] as const;
+const RIGHT_ALIGNED = [false, false, true, true, true] as const;
+
+/** "Azure, pay as you go": what a LEMNIS price is compared with. */
+export function comparedWith(est: ProjectSavingsEstimate): string {
+  const ids = est.clouds.map(({ cloud }) => cloud);
+  return `${cloudNames(ids)}, ${listPriceName(ids)}`;
+}
+
 export function formatEstimateTable(est: ProjectSavingsEstimate): string {
-  const lines: string[] = [
-    `LEMNIS estimate vs AWS on-demand (us-east-1) · checked ${est.pricesCheckedAt} · markup ${est.markupPercent}%`,
+  const clouds = est.clouds.map(({ cloud }) => CLOUDS[cloud]);
+  const column = clouds.length === 1 ? clouds[0].name.toUpperCase() : 'CLOUD';
+  const rows = {
+    header: ['SERVICE', `${column} BASELINE`, `${column} $/mo`, 'LEMNIS $/mo', 'SAVED'],
+    body: bodyRows(est),
+    total: [
+      'TOTAL',
+      est.region ? `region: ${est.region}` : 'region: global',
+      formatUsd(est.totalCloudMonthlyUsd),
+      formatUsd(est.totalLemnisMonthlyUsd),
+      `${est.totalSavedPercent}%`,
+    ],
+  };
+  const cloudPrices = est.clouds.map(({ cloud, pricesPublished }) => `${CLOUDS[cloud].name} prices of ${pricesPublished}`);
+  return [
+    `LEMNIS estimate vs ${comparedWith(est)} (${andList(clouds.map(({ region }) => region))}) · markup ${est.markupPercent}%`,
+    [...cloudPrices, `Akash prices checked ${est.akashPricesCheckedAt}`].join(' · '),
     '',
-    `${pad('SERVICE', 14)} ${pad('AWS BASELINE', 28)} ${pad('AWS $/mo', 12, true)} ${pad('LEMNIS $/mo', 13, true)} ${pad('SAVED', 8, true)}`,
-    '─'.repeat(79),
-  ];
+    ...aligned(rows),
+    ...(est.notes.length > 0 ? [''] : []),
+    ...est.notes.map((note) => `  ℹ ${note}`),
+  ].join('\n');
+}
 
-  for (const svc of est.services) {
-    const marker = svc.confidence === 'estimate' ? '*' : '';
-    const lemnisLabel = `${formatUsd(svc.lemnisMonthlyUsd)}${marker}`;
-    lines.push(
-      `${pad(svc.service, 14)} ${pad(svc.awsBaselineLabel, 28)} ${pad(formatUsd(svc.awsMonthlyUsd), 12, true)} ${pad(lemnisLabel, 13, true)} ${pad(`${svc.savedPercent}%`, 8, true)}`,
-    );
+function bodyRows(est: ProjectSavingsEstimate): string[][] {
+  // With one cloud the column header already says which one it is.
+  const at = (cloud: CloudId, text: string): string => (est.clouds.length === 1 ? text : `${CLOUDS[cloud].name}: ${text}`);
+  const body = est.services.map((svc) => [
+    svc.service,
+    at(svc.cloud, svc.baselineLabel),
+    formatUsd(svc.cloudMonthlyUsd),
+    formatUsd(svc.lemnisMonthlyUsd),
+    `${svc.savedPercent}%`,
+  ]);
+  for (const { cloud, egressGiB, egressMonthlyUsd } of est.clouds) {
+    if (egressGiB === 0) continue;
+    const saved = egressMonthlyUsd > 0 ? '100%' : NO_SAVING;
+    body.push(['egress', at(cloud, `${egressGiB} GiB internet`), formatUsd(egressMonthlyUsd), formatUsd(0), saved]);
   }
-
-  if (est.internetEgressGiB > 0) {
-    lines.push(
-      `${pad('egress', 14)} ${pad(`${est.internetEgressGiB} GiB internet`, 28)} ${pad(formatUsd(est.awsEgressMonthlyUsd), 12, true)} ${pad(formatUsd(0), 13, true)} ${pad('100%', 8, true)}`,
-    );
+  for (const { cloud, readBackGiB, readBackMonthlyUsd } of est.clouds) {
+    if (readBackGiB === 0) continue;
+    const label = `${readBackGiB} GiB still paid to ${CLOUDS[cloud].name}`;
+    body.push([`from_${cloud}`, label, formatUsd(0), formatUsd(readBackMonthlyUsd), NO_SAVING]);
   }
+  return body;
+}
 
-  if (est.fromAwsGiB > 0) {
-    lines.push(
-      `${pad('from_aws', 14)} ${pad(`${est.fromAwsGiB} GiB still paid to AWS`, 28)} ${pad(formatUsd(0), 12, true)} ${pad(formatUsd(est.fromAwsStillPaidToAwsUsd), 13, true)} ${pad('—', 8, true)}`,
-    );
-  }
-
-  lines.push('─'.repeat(79));
-  lines.push(
-    `${pad('TOTAL', 14)} ${pad(est.region ? `region: ${est.region}` : 'region: global', 28)} ${pad(formatUsd(est.totalAwsMonthlyUsd), 12, true)} ${pad(formatUsd(est.totalLemnisMonthlyUsd), 13, true)} ${pad(`${est.totalSavedPercent}%`, 8, true)}`,
-  );
-
-  if (est.notes.length > 0) {
-    lines.push('');
-    for (const note of est.notes) {
-      lines.push(`  ℹ ${note}`);
-    }
-  }
-
-  return lines.join('\n');
+/** Size each column to its widest cell, so long labels are never cut off. */
+function aligned({ header, body, total }: { header: string[]; body: string[][]; total: string[] }): string[] {
+  const widths = MIN_WIDTHS.map((min, col) => Math.max(min, ...[header, ...body, total].map((row) => row[col].length)));
+  const renderRow = (row: string[]): string =>
+    row.map((cell, col) => pad(cell, widths[col], RIGHT_ALIGNED[col])).join(' ');
+  const rule = '─'.repeat(widths.reduce((sum, w) => sum + w, 0) + widths.length - 1);
+  return [renderRow(header), rule, ...body.map(renderRow), rule, renderRow(total)];
 }

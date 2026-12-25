@@ -95,8 +95,9 @@ export const computeIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     storageMiB: T.Nat,
     gpuCount: T.Nat,
     region: T.Opt(T.Text),
-    awsHourlyMicroUsd: T.Nat,
+    cloudHourlyMicroUsd: T.Nat,
     maxHourlyMicroUsd: T.Nat,
+    acceptSmallerSaving: T.Bool,
   });
   const Deployment = T.Record({
     id: T.Text,
@@ -109,8 +110,9 @@ export const computeIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     storageMiB: T.Nat,
     gpuCount: T.Nat,
     region: T.Opt(T.Text),
-    awsHourlyMicroUsd: T.Nat,
+    cloudHourlyMicroUsd: T.Nat,
     maxHourlyMicroUsd: T.Nat,
+    acceptSmallerSaving: T.Bool,
     actualHourlyMicroUsd: T.Opt(T.Nat),
     providerUri: T.Opt(T.Text),
     dseq: T.Opt(T.Text),
@@ -131,6 +133,13 @@ export const computeIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     listDeployments: T.Func([], [T.Vec(Deployment)], ['query']),
     getDeployment: T.Func([T.Text], [T.Variant({ ok: Deployment, err: T.Text })], ['query']),
     requestCloseDeployment: T.Func([T.Text], [T.Variant({ ok: Deployment, err: T.Text })], []),
+    transitionDeployment: T.Func(
+      [T.Text, DeploymentStateT, T.Opt(T.Text), T.Opt(T.Text), T.Opt(T.Nat), T.Opt(T.Text)],
+      [T.Variant({ ok: Deployment, err: T.Text })],
+      [],
+    ),
+    setBridgePrincipal: T.Func([T.Principal], [T.Variant({ ok: T.Null, err: T.Text })], []),
+    getBridgePrincipal: T.Func([], [T.Opt(T.Principal)], ['query']),
     getAvailableCycles: T.Func([], [T.Variant({ ok: T.Nat, err: T.Text })], ['query']),
   });
 };
@@ -153,6 +162,7 @@ export const storageIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     totalSize: T.Nat,
     createdAt: T.Int,
   });
+  const StorageStats = T.Record({ buckets: T.Nat, objects: T.Nat, totalBytes: T.Nat });
 
   return T.Service({
     createBucket: T.Func([T.Text], [T.Variant({ ok: Bucket, err: T.Text })], []),
@@ -163,6 +173,7 @@ export const storageIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     getObject: T.Func([T.Text, T.Text], [T.Variant({ ok: StorageObject, err: T.Text })], ['query']),
     listObjects: T.Func([T.Text], [T.Variant({ ok: T.Vec(T.Text), err: T.Text })], ['query']),
     deleteObject: T.Func([T.Text, T.Text], [T.Variant({ ok: T.Null, err: T.Text })], []),
+    getStats: T.Func([], [T.Variant({ ok: StorageStats, err: T.Text })], ['query']),
   });
 };
 
@@ -179,6 +190,7 @@ export const databaseIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     recordCount: T.Nat,
     createdAt: T.Int,
   });
+  const DatabaseStats = T.Record({ tables: T.Nat, records: T.Nat });
 
   return T.Service({
     createTable: T.Func([T.Text], [T.Variant({ ok: Table, err: T.Text })], []),
@@ -190,6 +202,7 @@ export const databaseIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     update: T.Func([T.Text, T.Text, T.Vec(T.Tuple(T.Text, T.Text))], [T.Variant({ ok: DbRecord, err: T.Text })], []),
     delete: T.Func([T.Text, T.Text], [T.Variant({ ok: T.Null, err: T.Text })], []),
     list: T.Func([T.Text], [T.Variant({ ok: T.Vec(DbRecord), err: T.Text })], ['query']),
+    getStats: T.Func([], [T.Variant({ ok: DatabaseStats, err: T.Text })], ['query']),
   });
 };
 
@@ -202,7 +215,7 @@ export const billingIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     creditsMicroUsd: T.Nat,
     grantedMicroUsd: T.Nat,
     spentMicroUsd: T.Nat,
-    awsEquivalentMicroUsd: T.Nat,
+    cloudEquivalentMicroUsd: T.Nat,
     createdAt: T.Int,
   });
   const UsageRecord = T.Record({
@@ -212,19 +225,30 @@ export const billingIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     cyclesCharged: T.Nat,
     akashCostMicroUsd: T.Nat,
     chargedMicroUsd: T.Nat,
-    awsEquivalentMicroUsd: T.Nat,
+    cloudEquivalentMicroUsd: T.Nat,
     timestamp: T.Int,
   });
   const SavingsSummary = T.Record({
     remainingCreditsMicroUsd: T.Nat,
     spentMicroUsd: T.Nat,
-    awsEquivalentMicroUsd: T.Nat,
+    cloudEquivalentMicroUsd: T.Nat,
     savedMicroUsd: T.Nat,
     markupBps: T.Nat,
   });
   const CyclePrice = T.Record({
     cyclesPerICP: T.Nat,
     microUsdPerTrillionCycles: T.Nat,
+  });
+  const UsageChargeResult = T.Record({
+    remainingCreditsMicroUsd: T.Nat,
+    exhausted: T.Bool,
+    duplicate: T.Bool,
+  });
+  const PlatformStats = T.Record({
+    accounts: T.Nat,
+    totalCycles: T.Nat,
+    totalCreditsMicroUsd: T.Nat,
+    totalSpentMicroUsd: T.Nat,
   });
 
   return T.Service({
@@ -239,6 +263,16 @@ export const billingIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     addAuthorizedCharger: T.Func([T.Principal], [T.Variant({ ok: T.Null, err: T.Text })], []),
     removeAuthorizedCharger: T.Func([T.Principal], [T.Variant({ ok: T.Null, err: T.Text })], []),
     grantCredits: T.Func([T.Principal, T.Nat, T.Text], [T.Variant({ ok: Account, err: T.Text })], []),
+    deposit: T.Func([], [T.Variant({ ok: T.Nat, err: T.Text })], []),
+    charge: T.Func([T.Principal, T.Nat, T.Text], [T.Variant({ ok: T.Null, err: T.Text })], []),
+    recordUsage: T.Func(
+      [T.Text, T.Principal, T.Text, T.Nat, T.Nat],
+      [T.Variant({ ok: UsageChargeResult, err: T.Text })],
+      [],
+    ),
+    setMarkupBps: T.Func([T.Nat], [T.Variant({ ok: T.Nat, err: T.Text })], []),
+    setCyclePrice: T.Func([T.Nat, T.Nat], [T.Variant({ ok: CyclePrice, err: T.Text })], []),
+    getPlatformStats: T.Func([], [T.Variant({ ok: PlatformStats, err: T.Text })], ['query']),
   });
 };
 
