@@ -134,9 +134,9 @@ describe('the way to it', () => {
   it('says that the page came from the Internet Computer only when it did', () => {
     const footer = () => screen.getByRole('contentinfo');
     const { unmount } = openCheckPage(GATEWAY);
-    expect(footer()).toHaveTextContent(/came from the Internet Computer/i);
+    expect(footer()).toHaveTextContent('Served by the Internet Computer.');
     unmount();
     openCheckPage(WEB_HOST, { tags: { 'site-id': SITE_ID } });
-    expect(footer()).not.toHaveTextContent(/came from/i);
+    expect(footer()).not.toHaveTextContent(/served by/i);
   });
 });

@@ -7,7 +7,7 @@ export function SiteFooter() {
       <div className="container footer-inner">
         <p>
           LEMNIS is open source under the Apache 2.0 license.
-          {readSiteCopy().home === 'internet-computer' && ' This page came from the Internet Computer.'}
+          {readSiteCopy().home === 'internet-computer' && ' Served by the Internet Computer.'}
         </p>
         <nav aria-label="Footer" className="row-wrap">
           <a className="btn btn-ghost btn-sm" href={hrefOf('estimator')}>

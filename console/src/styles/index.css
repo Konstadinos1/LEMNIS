@@ -300,6 +300,7 @@ div.callout { display: flex; align-items: flex-start; gap: 10px; }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 32px; }
 .facts dt { color: var(--ink-muted); }
 .facts dd { overflow-wrap: anywhere; }
+.facts code + .text-link { white-space: nowrap; } /* a link after an ID moves to the next line as a whole */
 
 .stat { display: flex; flex-direction: column; gap: 4px; }
 .stat dt { font-size: 13px; color: var(--ink-muted); }
