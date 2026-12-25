@@ -34,11 +34,11 @@ The tests in `protocol-28/tests/` compile each canister, load the real program a
 
 ## 4. The website
 
-The website stores nothing about its visitors. On the Internet Computer ([WEBSITE.md](WEBSITE.md)):
+The website sends nothing about its visitors anywhere. The demo console keeps its sample data in the visitor's own browser. On the Internet Computer ([WEBSITE.md](WEBSITE.md)):
 
 - **The network signs every file**, and the server behind `icp.net` checks the signature before it passes a file on. Visitors have to trust that server: whoever runs it could block the site, or change it on the way. The `raw` form of the address skips the check, so never link to it.
 - **Pages may load nothing from other addresses**, and no other site may show them in a frame. The browser enforces this, on this copy only (`console/public/_headers`).
-- **The owner's key controls the site** and stays on the owner's computer. The key on GitHub can only upload files. We tried to make it add an owner, allow another uploader, stop, delete and replace the site: all refused.
+- **The owner's key controls the site** and stays on the owner's computer. The key on GitHub can only change the files of the site. We tried to make it add an owner, allow another uploader, and stop, delete or replace the program: all refused.
 - **Anyone who can merge to `main` can change the site.** "Check this site" shows which public version is online. It does not say whether that version is good.
 
 ## 5. Target design

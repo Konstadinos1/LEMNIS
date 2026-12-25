@@ -15,7 +15,7 @@ The website in [`console/`](../console) can run on the Internet Computer, a netw
 
 ## Put it online
 
-You need [Node.js](https://nodejs.org) 22 or newer and [Git](https://git-scm.com). On Windows, use the "Git Bash" window that Git installs.
+You need [Node.js](https://nodejs.org) 22 or newer and [Git](https://git-scm.com). On Windows, use the "Git Bash" window that Git installs. If a command cannot ask its question there, write `winpty icp.cmd` instead of `icp`.
 
 **1. Get the command and the code.** If npm says that it has no permission on a Mac or Linux, put `sudo` in front. `icp` sends anonymous usage data to DFINITY; `icp settings telemetry false` turns that off.
 
@@ -53,7 +53,7 @@ It also writes the ID of the site into `.icp/data/mappings/ic.ids.json`. The ID 
 
 ## Let GitHub publish every merge
 
-GitHub uses a second key. It can only upload files. It cannot replace the program, name another owner or take the site offline.
+GitHub uses a second key. It can change the files of the site and nothing else. It cannot replace the program, name another owner or stop the site.
 
 **5. Make the key and allow it to upload.**
 
@@ -89,6 +89,12 @@ One change needs your own key: when `icp.yaml` names a newer static-site program
 
 ## Keep it online
 
+The commands from here on need the newest code, in the folder from step 1:
+
+```bash
+git switch main && git pull
+```
+
 Look once a year. `Cycles` divided by `Idle cycles burned per day` is the number of days left.
 
 ```bash
@@ -105,7 +111,7 @@ icp canister top-up website --amount 1T -e ic
 
 **A bad version is online.** Revert it on GitHub. The merge publishes the earlier state again.
 
-**The upload key leaked.** See who may upload, and take the permission back. Then run `git pull` and repeat steps 4 to 6, which puts your own files back.
+**The upload key leaked.** See who may upload, and take the permission back. Then repeat steps 4 to 6, which puts your own files back.
 
 ```bash
 icp canister call website list_authorized '()' -e ic
