@@ -14,12 +14,13 @@ const HOMES: Record<SiteCopy['home'], string> = {
 };
 
 const BLOCKCHAIN_ADDS = [
-  'No hosting company can change the site or take it down on its own. Independent operators run it together.',
+  'No single operator of the network can change the site or delete it. Independent companies run it together.',
   'The network signs every file. The server that passes it on to you checks that signature first.',
   'Who controls the site, and which program serves it, is on the public record.',
 ];
 
 const BLOCKCHAIN_DOES_NOT_ADD = [
+  'Protection from the server in between. Whoever runs it could block the site, or change it on the way to you.',
   'A promise that the site never changes. We can publish a new version at any time; the version above says which one you are reading.',
   'A check of our prices. Each price names its source and its date.',
 ];

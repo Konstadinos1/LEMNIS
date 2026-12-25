@@ -65,6 +65,13 @@ describe('the "Check this site" page', () => {
     expect(container.textContent).not.toMatch(/\bverified\b|\bproven\b/i);
   });
 
+  it('admits that the server in between can block or change the site', () => {
+    const { container } = openCheckPage(GATEWAY, { tags: VERSION });
+    const limits = screen.getByRole('heading', { name: 'What it does not add' }).parentElement!;
+    expect(limits).toHaveTextContent(/server in between.+could block the site, or change it on the way/i);
+    expect(container, 'whoever runs that server can').not.toHaveTextContent(/take it down/i);
+  });
+
   it('links the public record of the copy on the Internet Computer', () => {
     const { unmount } = openCheckPage(GATEWAY, { tags: VERSION });
     expect(screen.getByRole('link', { name: /public record/i })).toHaveAttribute(
