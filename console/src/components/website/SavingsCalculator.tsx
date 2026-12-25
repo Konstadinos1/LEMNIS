@@ -28,6 +28,7 @@ interface Question {
 }
 
 interface Answer {
+  server: string;
   yaml: string;
   estimate: ProjectSavingsEstimate;
 }
@@ -88,7 +89,7 @@ function AmountFields({ choice, amounts, onChange }: Question & { onChange: (amo
   );
 }
 
-function Result({ answer: { estimate } }: { answer: Answer }) {
+function Result({ answer: { server, estimate } }: { answer: Answer }) {
   const note = noteOn(estimate);
   const [{ cloud, pricesPublished }] = estimate.clouds;
   return (
@@ -99,7 +100,7 @@ function Result({ answer: { estimate } }: { answer: Answer }) {
         <p className="field-hint">We have no 3-year price for this server. With a contract it would usually cost less.</p>
       )}
       <p className="field-hint">
-        An estimate until a provider bids. {CLOUDS[cloud].name} prices of {formatDay(pricesPublished)}, Akash prices checked{' '}
+        An estimate for {server} until a provider bids. {CLOUDS[cloud].name} prices of {formatDay(pricesPublished)}, Akash prices checked{' '}
         {formatDay(estimate.akashPricesCheckedAt)}.
       </p>
     </section>
@@ -125,12 +126,13 @@ function mistakeIn({ choice, amounts }: Question): string | null {
 }
 
 function calculate({ choice, amounts }: Question): Answer {
+  const server = chosenServer(choice).trim();
   const yaml = createStarterManifestYaml('my-app', {
     cloud: choice.cloud,
-    server: chosenServer(choice),
+    server,
     storageGiB: Number(amounts.storageGiB),
     egressGiB: Number(amounts.egressGiB),
     readBackGiB: Number(amounts.readBackGiB),
   });
-  return { yaml, estimate: estimateProjectSavings(parseLemnisYaml(yaml).manifest) };
+  return { server, yaml, estimate: estimateProjectSavings(parseLemnisYaml(yaml).manifest) };
 }

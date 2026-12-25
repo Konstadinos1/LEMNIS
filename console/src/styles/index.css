@@ -80,6 +80,7 @@ h1, h2, h3 {
 
 h3 { font-size: 16px; }
 p, dl, dd { margin: 0; }
+p, dt, li { text-wrap: pretty; }
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; }
 code, pre, .mono, .textarea-code { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-variant-ligatures: none; }
@@ -299,7 +300,7 @@ div.callout { display: flex; align-items: flex-start; gap: 10px; }
 .price-bar-track > span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: hsl(216, 7%, 62%); transition: width 0.25s ease; }
 .is-lemnis dt { color: var(--ink-primary); font-weight: 600; }
 .is-lemnis .price-bar-track > span { background: var(--accent); }
-.savings-headline { font-size: 18px; font-weight: 500; }
+.savings-headline { font-size: 18px; font-weight: 500; text-wrap: balance; }
 
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 32px; }
 .facts dt { color: var(--ink-muted); }

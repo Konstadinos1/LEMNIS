@@ -192,9 +192,10 @@ describe('savings calculator', () => {
     expect(result()).not.toHaveTextContent(/NaN|null|\$0\.00/);
   });
 
-  it('keeps the last answer and suggests a close match for a server it has no price for', () => {
+  it('keeps the last answer, says which server it is for, and suggests a close match for one without a price', () => {
     open('');
     const before = result().textContent;
+    expect(before).toContain('An estimate for m7i.large until a provider bids.');
     type(server(), 'm5d.large');
     expect(screen.getByRole('alert')).toHaveTextContent(/no price for "m5d\.large".*m5\.large/i);
     expect(server()).toBeInvalid();
