@@ -20,6 +20,11 @@ export function isKnownServer(cloud: CloudId, name: string): boolean {
   return isContainerService(cloud, name) || findServer(cloud, name) !== undefined;
 }
 
+/** Whether this looks like a server with a GPU. Its price depends on the GPU, so it is on no server list. */
+export function isGpuServer(cloud: CloudId, name: string): boolean {
+  return CLOUDS[cloud].gpuServerNames.test(plainName(cloud, name));
+}
+
 /** Which cloud a server or service belongs to, if LEMNIS has a price for it. */
 export function cloudOf(name: string): CloudId | undefined {
   return CLOUD_IDS.find((cloud) => isKnownServer(cloud, name));
@@ -64,6 +69,12 @@ export function unknownServerMessage(cloud: CloudId, name: string): string {
   if (owner && owner !== cloud) {
     const kind = isContainerService(owner, name) ? 'service' : 'server';
     return `"${name.trim()}" is ${withArticle(CLOUDS[owner].name)} ${kind}, not ${withArticle(cloudName)} server`;
+  }
+  if (isGpuServer(cloud, name)) {
+    return (
+      `"${name.trim()}" is ${withArticle(cloudName)} GPU server, and those are compared by GPU: ` +
+      'add "gpu: { model: h100, count: 1 }" to the service'
+    );
   }
   const close = closestServers(cloud, name);
   const suggestion = close.length > 0 ? `Did you mean ${orList(close)}? ` : '';

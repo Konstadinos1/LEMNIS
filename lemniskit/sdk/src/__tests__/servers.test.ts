@@ -8,6 +8,7 @@ import {
   cloudOf,
   completionsOf,
   findServer,
+  isGpuServer,
   isKnownServer,
   unknownServerMessage,
 } from '../index.js';
@@ -113,6 +114,23 @@ describe('a server LEMNIS has no price for', () => {
     expect(unknownServerMessage('azure', 'm7i.large')).toBe('"m7i.large" is an AWS server, not an Azure server');
     expect(unknownServerMessage('aws', 'E2-Standard-2')).toBe('"E2-Standard-2" is a Google Cloud server, not an AWS server');
     expect(unknownServerMessage('google', 'fargate')).toBe('"fargate" is an AWS service, not a Google Cloud server');
+  });
+
+  it.each([
+    ['aws', 'p5.48xlarge', 'an AWS'],
+    ['azure', 'Standard_NC40ads_H100_v5', 'an Azure'],
+    ['google', 'a2-ultragpu-1g', 'a Google Cloud'],
+  ] as const)('is explained when it is a GPU server at %s: %s', (cloud, name, owner) => {
+    expect(unknownServerMessage(cloud, name)).toBe(
+      `"${name}" is ${owner} GPU server, and those are compared by GPU: add "gpu: { model: h100, count: 1 }" to the service`,
+    );
+  });
+
+  it('is only called a GPU server when it is one', () => {
+    for (const cloud of CLOUD_IDS) {
+      for (const { server } of Object.values(CLOUDS[cloud].gpus)) expect(isGpuServer(cloud, server), server).toBe(true);
+      for (const { id } of CLOUDS[cloud].servers) expect(isGpuServer(cloud, id), id).toBe(false);
+    }
   });
 });
 

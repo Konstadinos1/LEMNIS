@@ -70,6 +70,8 @@ export interface Cloud {
   readonly families: string;
   /** Put in front of every name in some places, and left out in others. */
   readonly namePrefix?: string;
+  /** How the names of its GPU servers start, in small letters. LEMNIS compares those by GPU. */
+  readonly gpuServerNames: RegExp;
   readonly servers: readonly CloudServer[];
   readonly containerService?: ContainerService;
   /** The cheapest SSD this cloud sells. */
@@ -122,6 +124,7 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     typicalServer: 'm7i.large',
     dataServices: 'RDS, S3',
     families: 'the C, M, R and T families up to 64 vCPU, and fargate',
+    gpuServerNames: /^[gp]/,
     servers: toServers(AWS_INSTANCE_ROWS, { burstable: /^t\d/, arm: /^[a-z]+\d+g/ }),
     containerService: {
       id: 'fargate',
@@ -148,6 +151,7 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     dataServices: 'Azure SQL, Blob Storage',
     families: 'the A, B, D, E and F series up to 64 vCPU',
     namePrefix: 'Standard_',
+    gpuServerNames: /^n/,
     servers: toServers(AZURE_SERVER_ROWS, { burstable: /^B/, arm: /^[A-Z]+\d+p/ }),
     diskGiBMonthUsd: AZURE_DISK_GIB_MONTH_USD,
     internetTiers: afterFree(AZURE_FREE_TRAFFIC_GIB, AZURE_INTERNET_TIERS),
@@ -163,6 +167,7 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     typicalServer: 'e2-standard-2',
     dataServices: 'Cloud SQL, Cloud Storage',
     families: 'the C, E, N and T series up to 64 vCPU',
+    gpuServerNames: /^(?:a|g[2-9])/,
     servers: toServers(GOOGLE_SERVER_ROWS, { burstable: /^(?:e2-(?:micro|small|medium)|f1|g1)/, arm: /^(?:t2a|c4a|n4a)-/ }),
     diskGiBMonthUsd: GOOGLE_DISK_GIB_MONTH_USD,
     internetTiers: GOOGLE_INTERNET_TIERS,

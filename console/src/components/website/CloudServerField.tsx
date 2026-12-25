@@ -8,6 +8,7 @@ import {
   completionsOf,
   findServer,
   isContainerService,
+  isGpuServer,
   orList,
   serverNames,
   withArticle,
@@ -101,6 +102,7 @@ function mistakeIn(cloud: CloudId, typed: string): string | null {
     const ownerName = CLOUDS[owner].name;
     return `${typed.trim()} is ${withArticle(ownerName)} ${kind}. Choose ${ownerName} above, or type ${withArticle(name)} server.`;
   }
+  if (isGpuServer(cloud, typed)) return 'This is a GPU server. The full estimate has an H100 example to start from.';
   const close = closestServers(cloud, typed);
   const suggestion = close.length > 0 ? `Try ${orList(close)}.` : `We know ${families}.`;
   return `We have no price for "${typed.trim()}". ${suggestion}`;

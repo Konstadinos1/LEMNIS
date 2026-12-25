@@ -197,6 +197,17 @@ describe('savings calculator', () => {
   });
 
   it.each([
+    ['AWS', 'p5.48xlarge'],
+    ['Azure', 'Standard_NC40ads_H100_v5'],
+    ['Google Cloud', 'a3-highgpu-8g'],
+  ])('leads from a GPU server on %s to the example that has one: %s', (name, typed) => {
+    open('');
+    pickCloud(name);
+    type(server(), typed);
+    expect(screen.getByRole('alert')).toHaveTextContent('This is a GPU server. The full estimate has an H100 example to start from.');
+  });
+
+  it.each([
     ['AWS', 'm7i', /for example m7i\.large/i],
     ['Azure', 'Standard_D', /for example D2as_v5/i],
     ['Google Cloud', '', /for example e2-standard-2/i],
