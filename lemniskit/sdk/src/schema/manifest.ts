@@ -1,12 +1,15 @@
 import yaml from 'js-yaml';
 import { z } from 'zod';
 import { GPU_MODELS } from '../pricing/catalog.js';
-import { findServer, isContainerService, isKnownServer, unknownServerMessage } from '../pricing/servers.js';
+import { CLOUDS, CLOUD_IDS, type CloudId, DEFAULT_CLOUD } from '../pricing/clouds.js';
+import { findServer, isKnownServer, unknownServerMessage } from '../pricing/servers.js';
+import { orList } from '../words.js';
 
 const SIZE_PATTERN = /^(\d+(?:\.\d+)?)(Mi|Gi|Ti)$/i;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const MAX_SLUG_LENGTH = 63;
-const MIN_PROJECT_LENGTH = 2;
+export const MAX_SLUG_LENGTH = 63;
+export const MIN_PROJECT_LENGTH = 2;
+export const MIB_PER_GIB = 1024;
 // js-yaml merges `<<` keys for this tag; its JSON schema leaves the type out.
 const YAML_MERGE = new yaml.Type('tag:yaml.org,2002:merge', { kind: 'scalar', resolve: (data) => data === '<<' });
 const YAML_SCHEMA = yaml.JSON_SCHEMA.extend({ implicit: [YAML_MERGE] });
@@ -21,8 +24,12 @@ export function parseSizeToMiB(raw: string): number {
   const value = Number(match[1]);
   const unit = match[2].toLowerCase();
   if (unit === 'mi') return Math.round(value);
-  if (unit === 'gi') return Math.round(value * 1024);
-  return Math.round(value * 1024 * 1024);
+  if (unit === 'gi') return Math.round(value * MIB_PER_GIB);
+  return Math.round(value * MIB_PER_GIB * MIB_PER_GIB);
+}
+
+export function toGiB(size: string): number {
+  return parseSizeToMiB(size) / MIB_PER_GIB;
 }
 
 /** Limits in protocol-28/compute/main.mo, so `validate` never accepts what the canister refuses. */
@@ -72,9 +79,26 @@ const GpuSchema = z.object({
   count: z.number().int().min(1).max(SERVICE_LIMITS.maxGpus),
 }).strict();
 
+const TODAY_HINT =
+  `name one cloud: ${orList(CLOUD_IDS)}. ` +
+  `For example "today: azure", or "today: { azure: ${CLOUDS.azure.typicalServer} }"`;
+
+const TodaySchema = z.union(
+  [
+    z.enum(CLOUD_IDS),
+    z
+      .partialRecord(z.enum(CLOUD_IDS), z.string().min(1))
+      // abort: the checks across services below need a cloud to look at.
+      .refine((today) => Object.keys(today).length === 1, { abort: true }),
+  ],
+  { error: TODAY_HINT },
+);
+
 const UsageSchema = z.object({
   egress: SizeSchema.optional(),
   from_aws: SizeSchema.optional(),
+  from_azure: SizeSchema.optional(),
+  from_google: SizeSchema.optional(),
 }).strict();
 
 const ServiceSchema = z.object({
@@ -87,7 +111,7 @@ const ServiceSchema = z.object({
   env: z.record(z.string(), z.string()).default({}),
   command: z.array(z.string()).optional(),
   placement: z.string().regex(SLUG_PATTERN, 'Placement group must be a lowercase slug').default('default'),
-  today: z.object({ aws: z.string().min(2) }).strict().optional(),
+  today: TodaySchema.optional(),
   usage: UsageSchema.optional(),
   max_monthly_price: z.number().positive().optional(),
 }).strict(); // strict: a typo'd optional key would otherwise be dropped silently
@@ -106,7 +130,8 @@ export const LemnisManifestSchema = z.object({
   // Akash only routes private traffic between services in the same placement
   // group (one provider), so a cross-group or unknown target would deploy broken.
   for (const [serviceName, svc] of Object.entries(manifest.services)) {
-    checkTodayAws(serviceName, svc, ctx);
+    checkToday(serviceName, svc, ctx);
+    checkReadBack(serviceName, svc, ctx);
     svc.expose.forEach((port, portIndex) => {
       for (const target of port.to ?? []) {
         const path = ['services', serviceName, 'expose', portIndex, 'to'];
@@ -129,33 +154,49 @@ export const LemnisManifestSchema = z.object({
   }
 });
 
-// Checked at parse time so `validate` agrees with `estimate`: a guessed baseline
-// would misstate what the customer pays AWS today.
-function checkTodayAws(
-  serviceName: string,
-  svc: { today?: { aws: string }; gpu?: unknown },
-  ctx: z.RefinementCtx,
-): void {
-  if (!svc.today) return;
-  const path = ['services', serviceName, 'today', 'aws'];
+export type ServiceManifest = z.infer<typeof ServiceSchema>;
+type Origin = Pick<ServiceManifest, 'today' | 'usage'>;
+
+/** Where a service runs today. A file that does not say is compared with AWS. */
+export function runsOn({ today }: Origin): { cloud: CloudId; server?: string } {
+  if (typeof today !== 'object') return { cloud: today ?? DEFAULT_CLOUD };
+  const [[cloud, server]] = Object.entries(today) as [CloudId, string][];
+  return { cloud, server };
+}
+
+/** What the service would still read from its cloud each month after moving. */
+export function readBackGiB(svc: Origin): number {
+  return toGiB(svc.usage?.[`from_${runsOn(svc).cloud}`] ?? '0Gi');
+}
+
+// Checked at parse time so `validate` agrees with `estimate`: a guessed server
+// would misstate what the customer pays today.
+function checkToday(serviceName: string, svc: ServiceManifest, ctx: z.RefinementCtx): void {
+  const { cloud, server } = runsOn(svc);
+  if (server === undefined) return;
+  const report = (message: string): void =>
+    ctx.addIssue({ code: 'custom', path: ['services', serviceName, 'today', cloud], message });
   if (svc.gpu) {
-    ctx.addIssue({
-      code: 'custom',
-      path,
-      message: 'today.aws is not supported on GPU services; their baseline is the AWS on-demand per-GPU price. Remove today.aws',
-    });
-    return;
+    report(`GPU services are compared by GPU, not by server. Write "today: ${cloud}"`);
+  } else if (!isKnownServer(cloud, server)) {
+    report(`${unknownServerMessage(cloud, server)}. Write "today: ${cloud}" to compare with the cheapest server that fits`);
   }
-  if (!isKnownServer('aws', svc.today.aws)) {
+}
+
+/** Data read from a cloud the service does not run on would be missing from both sides of the comparison. */
+function checkReadBack(serviceName: string, svc: ServiceManifest, ctx: z.RefinementCtx): void {
+  const { cloud } = runsOn(svc);
+  for (const other of CLOUD_IDS) {
+    if (other === cloud || svc.usage?.[`from_${other}`] === undefined) continue;
+    const wayOut = svc.today === undefined ? ` or add "today: ${other}"` : '';
     ctx.addIssue({
       code: 'custom',
-      path,
-      message: `${unknownServerMessage('aws', svc.today.aws)}. Remove today.aws to compare against the cheapest server that fits`,
+      path: ['services', serviceName, 'usage', `from_${other}`],
+      message: `this service is compared with ${CLOUDS[cloud].name}, so use from_${cloud}${wayOut}`,
     });
   }
 }
 
-export type ServiceManifest = z.infer<typeof ServiceSchema>;
 export type LemnisManifest = z.infer<typeof LemnisManifestSchema>;
 
 export interface ManifestParseResult {
@@ -229,9 +270,10 @@ function collectManifestWarnings(manifest: LemnisManifest): string[] {
     if (svc.image.endsWith(':latest') || !svc.image.includes(':')) {
       warnings.push(`Service "${serviceName}" uses an unpinned image tag ("${svc.image}"). Pin an explicit version tag or digest.`);
     }
-    if (svc.today && findServer('aws', svc.today.aws)?.arm) {
+    const { cloud, server } = runsOn(svc);
+    if (server && findServer(cloud, server)?.arm) {
       warnings.push(
-        `Service "${serviceName}" runs on ${svc.today.aws} today, which is ARM. Akash providers run x86, so publish a linux/amd64 image first.`,
+        `Service "${serviceName}" runs on ${server} today, which is ARM. Akash providers run x86, so publish a linux/amd64 image first.`,
       );
     }
     for (const envKey of Object.keys(svc.env)) {
@@ -241,71 +283,11 @@ function collectManifestWarnings(manifest: LemnisManifest): string[] {
         );
       }
     }
-    if (svc.usage?.from_aws && !manifest.region) {
+    if (readBackGiB(svc) > 0 && !manifest.region) {
       warnings.push(
-        `Service "${serviceName}" declares usage.from_aws without a pinned region. Set "region: us-east" to keep latency low near AWS.`,
+        `Service "${serviceName}" reads data from ${CLOUDS[cloud].name}, but the file has no region. Set "region" to one near it, for example "region: us-east".`,
       );
     }
   }
   return warnings;
-}
-
-/** Fargate has no instance size to copy. */
-const STARTER_FARGATE_SIZE = { vcpu: 2, memoryGiB: 8 };
-
-export interface StarterOptions {
-  /** The AWS instance type the customer runs today, or "fargate". */
-  awsInstance?: string;
-  storageGiB?: number;
-  /** Monthly traffic to the internet. */
-  egressGiB?: number;
-  /** Monthly data the service would still read from AWS. */
-  fromAwsGiB?: number;
-}
-
-/** A commented lemnis.yaml sized like the AWS instance the customer runs today. */
-export function createStarterManifestYaml(
-  projectName: string,
-  { awsInstance = 'm7i.large', storageGiB = 20, egressGiB = 500, fromAwsGiB = 50 }: StarterOptions = {},
-): string {
-  const today = awsInstance.toLowerCase().trim();
-  const size = isContainerService('aws', today) ? STARTER_FARGATE_SIZE : findServer('aws', today);
-  if (!size) throw new Error(unknownServerMessage('aws', awsInstance));
-  const memory = Number.isInteger(size.memoryGiB) ? `${size.memoryGiB}Gi` : `${size.memoryGiB * 1024}Mi`;
-  return `version: "1"
-project: ${starterProjectName(projectName)}
-region: us-east
-services:
-  api:
-${withComment('    image: nginx:1.27', 'your container image')}
-    cpu: ${size.vcpu}
-    memory: ${memory}
-    storage: ${storageGiB}Gi
-    expose:
-${withComment('      - port: 80', 'the port your container listens on')}
-${withComment('        as: 80', 'publish it on the internet')}
-${withComment('    env:', 'never put passwords or keys here')}
-      LOG_LEVEL: info
-    today:
-${withComment(`      aws: ${today}`, 'what it runs on now, or "fargate"; remove if unsure')}
-    usage:
-${withComment(`      egress: ${egressGiB}Gi`, 'monthly traffic to the internet')}
-${withComment(`      from_aws: ${fromAwsGiB}Gi`, 'monthly data it still reads from AWS (RDS, S3)')}
-`;
-}
-
-function starterProjectName(raw: string): string {
-  const slug = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+/, '')
-    .slice(0, MAX_SLUG_LENGTH)
-    .replace(/-+$/, '');
-  // dump() adds the quotes a name like 2026 or true needs to stay text.
-  return yaml.dump(slug.length >= MIN_PROJECT_LENGTH ? slug : 'my-lemnis-app').trim();
-}
-
-function withComment(line: string, comment: string): string {
-  const COMMENT_COLUMN = 31;
-  return `${line.padEnd(COMMENT_COLUMN)}# ${comment}`;
 }

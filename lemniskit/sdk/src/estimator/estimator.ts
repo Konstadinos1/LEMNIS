@@ -7,18 +7,16 @@ import {
   MICRO_USD_PER_USD,
   TARGET_SAVINGS_RATIO,
 } from '../pricing/catalog.js';
-import { CLOUDS } from '../pricing/clouds.js';
-import type { LemnisManifest, ServiceManifest } from '../schema/manifest.js';
+import { CLOUDS, CLOUD_IDS, type CloudId } from '../pricing/clouds.js';
+import { type LemnisManifest, MIB_PER_GIB, type ServiceManifest, readBackGiB, runsOn, toGiB } from '../schema/manifest.js';
 import { buildNotes } from './notes.js';
 import {
-  MIB_PER_GIB,
   akashMonthlyUsd,
-  awsBaseline,
+  cloudBaseline,
   lemnisServiceMonthlyUsd,
   roundCents,
   savedPercent,
   sizeOf,
-  toGiB,
   trafficUsd,
 } from './prices.js';
 
@@ -27,10 +25,12 @@ const CENTS_PER_USD = 100;
 export interface ServiceEstimateLine {
   service: string;
   specSummary: string;
-  awsBaselineLabel: string;
-  awsMonthlyUsd: number;
-  /** The same baseline on AWS's cheapest 3-year commitment with nothing upfront. */
-  awsThreeYearMonthlyUsd: number;
+  /** Where it runs today, and what it is compared with there. */
+  cloud: CloudId;
+  baselineLabel: string;
+  cloudMonthlyUsd: number;
+  /** The same on the cloud's cheapest 3-year commitment with nothing upfront; null when its price list has none. */
+  cloudThreeYearMonthlyUsd: number | null;
   akashBaseMonthlyUsd: number;
   lemnisMonthlyUsd: number;
   /** The most the customer will pay; a provider bid above it is refused. */
@@ -41,19 +41,28 @@ export interface ServiceEstimateLine {
   belowTargetSavings: boolean;
 }
 
+/** What is billed for a whole cloud account: all services there share its free traffic. */
+export interface CloudTraffic {
+  cloud: CloudId;
+  pricesPublished: string;
+  egressGiB: number;
+  egressMonthlyUsd: number;
+  /** Data still read from this cloud after moving. The customer keeps paying it there. */
+  readBackGiB: number;
+  readBackMonthlyUsd: number;
+}
+
 export interface ProjectSavingsEstimate {
   project: string;
   region?: string;
-  awsPricesPublished: string;
   akashPricesCheckedAt: string;
   markupPercent: number;
   services: ServiceEstimateLine[];
-  internetEgressGiB: number;
-  awsEgressMonthlyUsd: number;
-  fromAwsGiB: number;
-  fromAwsStillPaidToAwsUsd: number;
-  totalAwsMonthlyUsd: number;
-  totalAwsThreeYearMonthlyUsd: number;
+  /** One entry for each cloud the project runs on today. */
+  clouds: CloudTraffic[];
+  totalCloudMonthlyUsd: number;
+  /** null when one of the services has no 3-year price, because a partial total would mislead. */
+  totalCloudThreeYearMonthlyUsd: number | null;
   totalLemnisMonthlyUsd: number;
   totalSavedMonthlyUsd: number;
   totalSavedPercent: number;
@@ -61,8 +70,8 @@ export interface ProjectSavingsEstimate {
 }
 
 /**
- * Compare what a project costs on AWS with an estimate of what it would cost on
- * LEMNIS: Akash's price, plus the markup, plus traffic still paid to AWS.
+ * Compare what a project costs where it runs today with an estimate of what it would
+ * cost on LEMNIS: Akash's price, plus the markup, plus traffic still paid to that cloud.
  */
 export function estimateProjectSavings(
   manifest: LemnisManifest,
@@ -72,32 +81,26 @@ export function estimateProjectSavings(
     throw new Error(`Markup must be between 0% and ${MAX_MARKUP_PERCENT}% (protocol ceiling).`);
   }
   const services = Object.entries(manifest.services).map(([name, svc]) => estimateService(name, svc, markupPercent));
-  const internetEgressGiB = sumUsage(manifest, 'egress');
-  const fromAwsGiB = sumUsage(manifest, 'from_aws');
-  const awsEgressMonthlyUsd = roundCents(trafficUsd(CLOUDS.aws.internetTiers, internetEgressGiB));
-  const fromAwsStillPaidToAwsUsd = roundCents(trafficUsd(CLOUDS.aws.readBackTiers, fromAwsGiB));
+  const clouds = CLOUD_IDS.filter((id) => services.some(({ cloud }) => cloud === id)).map((id) => trafficOf(id, manifest));
+  const egressUsd = sum(clouds, (traffic) => traffic.egressMonthlyUsd);
+  const threeYearUsd = sum(services, (line) => line.cloudThreeYearMonthlyUsd ?? Number.NaN);
 
-  const total = (pick: (line: ServiceEstimateLine) => number, extra: number): number =>
-    roundCents(services.reduce((sum, line) => sum + pick(line), extra));
-  const totalAwsMonthlyUsd = total((line) => line.awsMonthlyUsd, awsEgressMonthlyUsd);
-  const totalLemnisMonthlyUsd = total((line) => line.lemnisMonthlyUsd, fromAwsStillPaidToAwsUsd);
-
+  const totalCloudMonthlyUsd = roundCents(sum(services, (line) => line.cloudMonthlyUsd) + egressUsd);
+  const totalLemnisMonthlyUsd = roundCents(
+    sum(services, (line) => line.lemnisMonthlyUsd) + sum(clouds, (traffic) => traffic.readBackMonthlyUsd),
+  );
   const estimate: ProjectSavingsEstimate = {
     project: manifest.project,
     region: manifest.region,
-    awsPricesPublished: CLOUDS.aws.pricesPublished,
     akashPricesCheckedAt: AKASH_PRICES_CHECKED_AT,
     markupPercent,
     services,
-    internetEgressGiB: Math.round(internetEgressGiB),
-    awsEgressMonthlyUsd,
-    fromAwsGiB: Math.round(fromAwsGiB),
-    fromAwsStillPaidToAwsUsd,
-    totalAwsMonthlyUsd,
-    totalAwsThreeYearMonthlyUsd: total((line) => line.awsThreeYearMonthlyUsd, awsEgressMonthlyUsd),
+    clouds,
+    totalCloudMonthlyUsd,
+    totalCloudThreeYearMonthlyUsd: Number.isNaN(threeYearUsd) ? null : roundCents(threeYearUsd + egressUsd),
     totalLemnisMonthlyUsd,
-    totalSavedMonthlyUsd: roundCents(totalAwsMonthlyUsd - totalLemnisMonthlyUsd),
-    totalSavedPercent: savedPercent(totalAwsMonthlyUsd, totalLemnisMonthlyUsd),
+    totalSavedMonthlyUsd: roundCents(totalCloudMonthlyUsd - totalLemnisMonthlyUsd),
+    totalSavedPercent: savedPercent(totalCloudMonthlyUsd, totalLemnisMonthlyUsd),
     notes: [],
   };
   return { ...estimate, notes: buildNotes(manifest, estimate) };
@@ -105,32 +108,49 @@ export function estimateProjectSavings(
 
 function estimateService(name: string, svc: ServiceManifest, markupPercent: number): ServiceEstimateLine {
   const size = sizeOf(svc);
-  const aws = awsBaseline(name, svc, size);
-  const awsMonthlyUsd = roundCents(aws.hourlyUsd * HOURS_PER_MONTH + aws.diskMonthlyUsd);
+  const { label, hourlyUsd, threeYearHourlyUsd, diskMonthlyUsd } = cloudBaseline(name, svc, size);
+  const monthly = (hourly: number): number => roundCents(hourly * HOURS_PER_MONTH + diskMonthlyUsd);
+  const cloudMonthlyUsd = monthly(hourlyUsd);
   const lemnisMonthlyUsd = lemnisServiceMonthlyUsd(svc, markupPercent);
-  // Rounded down, so the limit is never above half the AWS price.
-  const bidCapMonthlyUsd = svc.max_monthly_price ?? floorTo(awsMonthlyUsd * TARGET_SAVINGS_RATIO, CENTS_PER_USD);
-  const saved = savedPercent(awsMonthlyUsd, lemnisMonthlyUsd);
+  // Rounded down, so the limit is never above half the cloud price.
+  const bidCapMonthlyUsd = svc.max_monthly_price ?? floorTo(cloudMonthlyUsd * TARGET_SAVINGS_RATIO, CENTS_PER_USD);
+  const saved = savedPercent(cloudMonthlyUsd, lemnisMonthlyUsd);
   const gpuTag = svc.gpu ? ` · ${svc.gpu.count}x ${GPU_CATALOG[svc.gpu.model].displayName}` : '';
 
   return {
     service: name,
     specSummary: `${size.vcpu} vCPU · ${formatGiB(size.memoryGiB)} · ${formatGiB(size.storageGiB)}${gpuTag}`,
-    awsBaselineLabel: aws.label,
-    awsMonthlyUsd,
-    awsThreeYearMonthlyUsd: roundCents(aws.threeYearHourlyUsd * HOURS_PER_MONTH + aws.diskMonthlyUsd),
+    cloud: runsOn(svc).cloud,
+    baselineLabel: label,
+    cloudMonthlyUsd,
+    cloudThreeYearMonthlyUsd: threeYearHourlyUsd === null ? null : monthly(threeYearHourlyUsd),
     akashBaseMonthlyUsd: roundCents(akashMonthlyUsd(svc)),
     lemnisMonthlyUsd,
     bidCapMonthlyUsd,
     bidCapHourlyUsd: floorTo(bidCapMonthlyUsd / HOURS_PER_MONTH, MICRO_USD_PER_USD),
-    savedMonthlyUsd: roundCents(awsMonthlyUsd - lemnisMonthlyUsd),
+    savedMonthlyUsd: roundCents(cloudMonthlyUsd - lemnisMonthlyUsd),
     savedPercent: saved,
     belowTargetSavings: saved < TARGET_SAVINGS_RATIO * 100,
   };
 }
 
-function sumUsage(manifest: LemnisManifest, kind: 'egress' | 'from_aws'): number {
-  return Object.values(manifest.services).reduce((sum, svc) => sum + toGiB(svc.usage?.[kind] ?? '0Gi'), 0);
+function trafficOf(cloud: CloudId, manifest: LemnisManifest): CloudTraffic {
+  const { internetTiers, readBackTiers, pricesPublished } = CLOUDS[cloud];
+  const services = Object.values(manifest.services).filter((svc) => runsOn(svc).cloud === cloud);
+  const egressGiB = sum(services, (svc) => toGiB(svc.usage?.egress ?? '0Gi'));
+  const readBack = sum(services, readBackGiB);
+  return {
+    cloud,
+    pricesPublished,
+    egressGiB: Math.round(egressGiB),
+    egressMonthlyUsd: roundCents(trafficUsd(internetTiers, egressGiB)),
+    readBackGiB: Math.round(readBack),
+    readBackMonthlyUsd: roundCents(trafficUsd(readBackTiers, readBack)),
+  };
+}
+
+function sum<T>(items: readonly T[], amountOf: (item: T) => number): number {
+  return items.reduce((total, item) => total + amountOf(item), 0);
 }
 
 function floorTo(value: number, unitsPerDollar: number): number {

@@ -17,7 +17,7 @@ import { ReferencePriceTable } from './ReferencePriceTable';
 import { SavingsCalculator } from './SavingsCalculator';
 
 const savedOn = (id: ReferenceWorkloadId): number =>
-  referenceEstimates().find((row) => row.id === id)?.savedPercent ?? 0;
+  referenceEstimates().find((row) => row.id === id)?.clouds.aws.savedPercent ?? 0;
 
 const HEADLINE_FACTS = [
   { value: `${savedOn('web-api')}%`, label: 'estimated saving on a small web API, against the cheapest AWS server that fits' },

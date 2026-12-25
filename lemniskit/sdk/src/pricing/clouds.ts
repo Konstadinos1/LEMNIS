@@ -5,6 +5,7 @@
  * Servers and most prices are generated: `npm run prices:refresh -w @lemnis/sdk`.
  * The few entered by hand name their source and the day they were read.
  */
+import { andList } from '../words.js';
 import { AWS_INSTANCE_ROWS, AWS_PRICES, AWS_PRICES_PUBLISHED } from './aws-prices.generated.js';
 import { AZURE_PRICES, AZURE_PRICES_PUBLISHED, AZURE_SERVER_ROWS } from './azure-prices.generated.js';
 import type { GpuModel } from './catalog.js';
@@ -12,6 +13,8 @@ import { GOOGLE_PRICES, GOOGLE_PRICES_PUBLISHED, GOOGLE_SERVER_ROWS } from './go
 
 export const CLOUD_IDS = ['aws', 'azure', 'google'] as const;
 export type CloudId = (typeof CLOUD_IDS)[number];
+/** What a service is compared with when its file does not say where it runs. */
+export const DEFAULT_CLOUD: CloudId = 'aws';
 
 export interface CloudServer {
   readonly id: string;
@@ -61,6 +64,8 @@ export interface Cloud {
   readonly pricesPublished: string;
   /** 2 vCPU and 8 GiB, the size of a small web API. */
   readonly typicalServer: string;
+  /** Where a service there usually keeps its data. */
+  readonly dataServices: string;
   /** The servers LEMNIS has prices for, in words. */
   readonly families: string;
   /** Put in front of every name in some places, and left out in others. */
@@ -115,6 +120,7 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     region: 'us-east-1',
     pricesPublished: AWS_PRICES_PUBLISHED,
     typicalServer: 'm7i.large',
+    dataServices: 'RDS, S3',
     families: 'the C, M, R and T families up to 64 vCPU, and fargate',
     servers: toServers(AWS_INSTANCE_ROWS, { burstable: /^t\d/, arm: /^[a-z]+\d+g/ }),
     containerService: {
@@ -139,6 +145,7 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     region: 'East US',
     pricesPublished: AZURE_PRICES_PUBLISHED,
     typicalServer: 'D2as_v5',
+    dataServices: 'Azure SQL, Blob Storage',
     families: 'the A, B, D, E and F series up to 64 vCPU',
     namePrefix: 'Standard_',
     servers: toServers(AZURE_SERVER_ROWS, { burstable: /^B/, arm: /^[A-Z]+\d+p/ }),
@@ -154,6 +161,7 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     region: 'us-central1',
     pricesPublished: GOOGLE_PRICES_PUBLISHED,
     typicalServer: 'e2-standard-2',
+    dataServices: 'Cloud SQL, Cloud Storage',
     families: 'the C, E, N and T series up to 64 vCPU',
     servers: toServers(GOOGLE_SERVER_ROWS, { burstable: /^(?:e2-(?:micro|small|medium)|f1|g1)/, arm: /^(?:t2a|c4a|n4a)-/ }),
     diskGiBMonthUsd: GOOGLE_DISK_GIB_MONTH_USD,
@@ -162,6 +170,17 @@ export const CLOUDS: Readonly<Record<CloudId, Cloud>> = {
     gpus: perGpu(GOOGLE_PRICES.gpus),
   },
 };
+
+/** "AWS", or "AWS and Azure" for a project that runs on both. */
+export function cloudNames(ids: readonly CloudId[]): string {
+  return andList(ids.map((id) => CLOUDS[id].name));
+}
+
+/** What to call a price without a contract. Across clouds that disagree, Azure's words are the plainest. */
+export function listPriceName(ids: readonly CloudId[]): string {
+  const names = new Set(ids.map((id) => CLOUDS[id].listPrice));
+  return names.size === 1 ? [...names][0] : CLOUDS.azure.listPrice;
+}
 
 type ServerRow = readonly [id: string, vcpu: number, memoryGiB: number, hourlyUsd: number, threeYearHourlyUsd: number | null];
 

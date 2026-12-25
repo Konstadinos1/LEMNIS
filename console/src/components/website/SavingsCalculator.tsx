@@ -14,17 +14,17 @@ import { SavingsSummary } from './SavingsSummary';
 const AMOUNTS = [
   { name: 'storageGiB', label: 'Disk', unit: 'GiB', max: 2_048 },
   { name: 'egressGiB', label: 'Traffic to the internet', unit: 'GiB a month', max: 1_000_000 },
-  { name: 'fromAwsGiB', label: 'Data read from AWS', unit: 'GiB a month', max: 1_000_000 },
+  { name: 'readBackGiB', label: 'Data read from AWS', unit: 'GiB a month', max: 1_000_000 },
 ] as const;
 
-type Fields = Record<'awsInstance' | (typeof AMOUNTS)[number]['name'], string>;
+type Fields = Record<'server' | (typeof AMOUNTS)[number]['name'], string>;
 
 interface Answer {
   yaml: string;
   estimate: ProjectSavingsEstimate;
 }
 
-const TYPICAL_API: Fields = { awsInstance: 'm7i.large', storageGiB: '20', egressGiB: '500', fromAwsGiB: '50' };
+const TYPICAL_API: Fields = { server: 'm7i.large', storageGiB: '20', egressGiB: '500', readBackGiB: '50' };
 
 export function SavingsCalculator({ onOpenEstimate }: { onOpenEstimate: (yaml: string) => void }) {
   const [fields, setFields] = useState(TYPICAL_API);
@@ -35,7 +35,7 @@ export function SavingsCalculator({ onOpenEstimate }: { onOpenEstimate: (yaml: s
   function change(name: keyof Fields, value: string) {
     const next = { ...fields, [name]: value };
     setFields(next);
-    if (isKnownServer('aws', next.awsInstance) && mistakeIn(next) === null) setAnswer(calculate(next));
+    if (isKnownServer('aws', next.server) && mistakeIn(next) === null) setAnswer(calculate(next));
   }
 
   return (
@@ -43,7 +43,7 @@ export function SavingsCalculator({ onOpenEstimate }: { onOpenEstimate: (yaml: s
       <h2 id="calculator-title" className="panel-title">
         What would one server cost?
       </h2>
-      <AwsServerField value={fields.awsInstance} onChange={(value) => change('awsInstance', value)} />
+      <AwsServerField value={fields.server} onChange={(value) => change('server', value)} />
       <AmountFields fields={fields} onChange={change} />
       {mistake && (
         <p role="alert" className="field-error">
@@ -86,7 +86,7 @@ function Result({ answer: { estimate } }: { answer: Answer }) {
       <SavingsSummary estimate={estimate} />
       {note && <p className="callout callout-amber">{note}</p>}
       <p className="field-hint">
-        An estimate until a provider bids. AWS prices of {formatDay(estimate.awsPricesPublished)}, Akash prices checked{' '}
+        An estimate until a provider bids. AWS prices of {formatDay(estimate.clouds[0].pricesPublished)}, Akash prices checked{' '}
         {formatDay(estimate.akashPricesCheckedAt)}.
       </p>
     </section>
@@ -113,10 +113,10 @@ function mistakeIn(fields: Fields): string | null {
 
 function calculate(fields: Fields): Answer {
   const yaml = createStarterManifestYaml('my-app', {
-    awsInstance: fields.awsInstance,
+    server: fields.server,
     storageGiB: Number(fields.storageGiB),
     egressGiB: Number(fields.egressGiB),
-    fromAwsGiB: Number(fields.fromAwsGiB),
+    readBackGiB: Number(fields.readBackGiB),
   });
   return { yaml, estimate: estimateProjectSavings(parseLemnisYaml(yaml).manifest) };
 }

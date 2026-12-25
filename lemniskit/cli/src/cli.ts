@@ -4,7 +4,11 @@ import { resolve } from 'node:path';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import {
+  CLOUDS,
+  CLOUD_IDS,
+  type CloudId,
   DEFAULT_MARKUP_PERCENT,
+  andList,
   checkReplicaStatus,
   createStarterManifestYaml,
   estimateProjectSavings,
@@ -12,7 +16,7 @@ import {
   generateAkashSdl,
   parseLemnisYaml,
 } from '@lemnis/sdk';
-import { formatEstimateTable } from './formatters.js';
+import { comparedWith, formatEstimateTable } from './formatters.js';
 
 const DEFAULT_MANIFEST_FILE = 'lemnis.yaml';
 const LOCAL_REPLICA_HOST = 'http://127.0.0.1:8080';
@@ -55,9 +59,21 @@ function printDeploymentPlan(file: string): void {
     console.log(`  ${line.service}: ${line.specSummary}, price limit ${formatUsd(line.bidCapMonthlyUsd)}/mo`);
   }
   console.log(
-    `  Estimated ${formatUsd(estimate.totalLemnisMonthlyUsd)}/mo, against ${formatUsd(estimate.totalAwsMonthlyUsd)}/mo on AWS on-demand (${estimate.totalSavedPercent}% saved)`,
+    `  Estimated ${formatUsd(estimate.totalLemnisMonthlyUsd)}/mo, against ${formatUsd(estimate.totalCloudMonthlyUsd)}/mo at ${comparedWith(estimate)} (${estimate.totalSavedPercent}% saved)`,
   );
   for (const warning of warnings) console.log(chalk.yellow(`  ! ${warning}`));
+}
+
+type ServerOptions = Partial<Record<CloudId, string>>;
+
+/** The one cloud named with --aws, --azure or --google, and its server. */
+function serverFrom(opts: ServerOptions): { cloud?: CloudId; server?: string } {
+  const named = CLOUD_IDS.filter((cloud) => opts[cloud] !== undefined);
+  if (named.length > 1) {
+    throw new Error(`name one cloud at a time, not ${andList(named.map((cloud) => `--${cloud}`))}. You can add services from another cloud to the file later`);
+  }
+  const [cloud] = named;
+  return cloud ? { cloud, server: opts[cloud] } : {};
 }
 
 export function createCliProgram(): Command {
@@ -68,13 +84,17 @@ export function createCliProgram(): Command {
     .description('CLI for LEMNIS — Decentralized Cloud Platform on ICP + Akash')
     .version('0.2.0');
 
-  program
+  const init = program
     .command('init [project-name]')
     .description('Generate a validated starter lemnis.yaml manifest')
-    .option('-o, --out <file>', 'Output manifest path', DEFAULT_MANIFEST_FILE)
-    .option('--aws <instance>', 'Size it like the AWS instance you run today (e.g. m7i.large), or "fargate"')
+    .option('-o, --out <file>', 'Output manifest path', DEFAULT_MANIFEST_FILE);
+  for (const { id, name, typicalServer, containerService } of Object.values(CLOUDS)) {
+    const orContainers = containerService ? `, or "${containerService.id}"` : '';
+    init.option(`--${id} <server>`, `Size it like the ${name} server you run today (e.g. ${typicalServer})${orContainers}`);
+  }
+  init
     .option('--force', 'Overwrite an existing manifest file', false)
-    .action((projectName: string | undefined, opts: { out: string; aws?: string; force: boolean }) => {
+    .action((projectName: string | undefined, opts: { out: string; force: boolean } & ServerOptions) => {
       const targetPath = resolve(process.cwd(), opts.out);
       if (existsSync(targetPath) && !opts.force) {
         console.error(chalk.red(`Error: ${targetPath} already exists. Pass --force to overwrite.`));
@@ -82,7 +102,7 @@ export function createCliProgram(): Command {
         return;
       }
       try {
-        const yaml = createStarterManifestYaml(projectName ?? 'my-lemnis-app', { awsInstance: opts.aws });
+        const yaml = createStarterManifestYaml(projectName ?? 'my-lemnis-app', serverFrom(opts));
         writeFileSync(targetPath, yaml, 'utf8');
       } catch (err) {
         fail('Could not create the file', err);
@@ -125,7 +145,7 @@ export function createCliProgram(): Command {
 
   program
     .command('estimate')
-    .description('Estimate monthly AWS on-demand vs LEMNIS cost and bid caps')
+    .description('Compare the monthly price on AWS, Azure or Google Cloud with LEMNIS')
     .option('-f, --file <file>', 'Path to lemnis.yaml', DEFAULT_MANIFEST_FILE)
     .option('-m, --markup <percent>', 'LEMNIS markup percent (0-25)', String(DEFAULT_MARKUP_PERCENT))
     .option('--json', 'Output machine-readable JSON', false)

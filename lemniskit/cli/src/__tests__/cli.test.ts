@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createStarterManifestYaml, estimateProjectSavings, parseLemnisYaml } from '@lemnis/sdk';
+import { CLOUDS, createStarterManifestYaml, estimateProjectSavings, parseLemnisYaml, runsOn } from '@lemnis/sdk';
 import { createCliProgram } from '../cli.js';
 import { formatEstimateTable } from '../formatters.js';
 
@@ -18,15 +18,31 @@ afterEach(() => {
 });
 
 describe('@lemnis/lemniskit CLI', () => {
-  it('formats a readable AWS vs LEMNIS estimate table with disclosures', () => {
-    const { manifest } = parseLemnisYaml(createStarterManifestYaml('billing-api'));
-    const est = estimateProjectSavings(manifest, 20);
-    const table = formatEstimateTable(est);
+  const tableFor = (yaml: string): string => formatEstimateTable(estimateProjectSavings(parseLemnisYaml(yaml).manifest));
 
-    expect(table).toContain('LEMNIS estimate vs AWS on-demand');
-    expect(table).toContain('api');
-    expect(table).toContain('from_aws');
-    expect(table).toContain('TOTAL');
+  it.each([
+    ['aws', 'AWS, on demand (us-east-1)', 'AWS BASELINE', 'm7i.large (runs today)'],
+    ['azure', 'Azure, pay as you go (East US)', 'AZURE BASELINE', 'D2as_v5 (runs today)'],
+    ['google', 'Google Cloud, on demand (us-central1)', 'GOOGLE CLOUD BASELINE', 'e2-standard-2 (runs today)'],
+  ] as const)('compares with %s in that cloud’s own words', (cloud, title, column, baseline) => {
+    const table = tableFor(createStarterManifestYaml('billing-api', { cloud }));
+    expect(table).toContain(`LEMNIS estimate vs ${title}`);
+    expect(table).toContain(`${CLOUDS[cloud].name} prices published ${CLOUDS[cloud].pricesPublished}`);
+    for (const text of [column, baseline, `from_${cloud}`, 'TOTAL']) expect(table).toContain(text);
+  });
+
+  it('says which cloud each row belongs to when a project runs on two', () => {
+    const table = tableFor(`
+project: two-clouds
+services:
+  api: { image: "ghcr.io/acme/api:1.0.0", cpu: 2, memory: 8Gi, today: azure, usage: { egress: 1Ti } }
+  jobs: { image: "ghcr.io/acme/jobs:1.0.0", cpu: 2, memory: 8Gi, usage: { egress: 1Ti } }
+`);
+    expect(table).toContain('vs AWS and Azure, pay as you go (us-east-1 and East US)');
+    expect(table).toMatch(/^api +Azure: D2as_v5 \(cheapest fit\)/m);
+    expect(table).toMatch(/^jobs +AWS: m5a\.large \(cheapest fit\)/m);
+    expect(table).toMatch(/^egress +AWS: 1024 GiB internet +\$83\.16/m);
+    expect(table).toMatch(/^egress +Azure: 1024 GiB internet +\$73\.92/m);
   });
 
   it('keeps every row aligned, including traffic, and never truncates a label', () => {
@@ -39,6 +55,7 @@ services:
     cpu: 8
     memory: 32Gi
     gpu: { model: h100, count: 1 }
+    today: google
   big:
     image: ghcr.io/acme/big:1.0.0
     cpu: 64
@@ -48,14 +65,14 @@ services:
     const est = estimateProjectSavings(manifest, 20);
     const table = formatEstimateTable(est);
     for (const svc of est.services) {
-      expect(table).toContain(svc.awsBaselineLabel);
+      expect(table).toContain(svc.baselineLabel);
     }
     const rows = table.split('\n').filter((line) => /^(SERVICE|infer|big|egress|from_aws|TOTAL) /.test(line));
     expect(rows).toHaveLength(6);
     expect(new Set(rows.map((line) => line.length)).size).toBe(1);
   });
 
-  it('claims no saving on traffic that AWS does not charge for', () => {
+  it('claims no saving on traffic that is free today', () => {
     const { manifest } = parseLemnisYaml(`
 project: small-app
 services:
@@ -134,23 +151,44 @@ services:
     expect(logSpy).toHaveBeenCalled();
   });
 
-  it('init --aws sizes the file like the server that runs today, or explains an unknown one', async () => {
-    tempDir = mkdtempSync(join(tmpdir(), 'lemnis-cli-'));
-    const outFile = join(tempDir, 'lemnis.yaml');
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+  describe('init with the server that runs today', () => {
+    const init = async (...args: string[]) => {
+      tempDir ??= mkdtempSync(join(tmpdir(), 'lemnis-cli-'));
+      const file = join(tempDir, 'lemnis.yaml');
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      process.exitCode = 0;
+      await createCliProgram().parseAsync(['node', 'lemniskit', 'init', 'shop', ...args, '-o', file]);
+      const api = existsSync(file) ? parseLemnisYaml(readFileSync(file, 'utf8')).manifest.services.api : undefined;
+      return { api, error: errSpy.mock.calls.map(([message]) => String(message)).join('\n') };
+    };
 
-    await createCliProgram().parseAsync(['node', 'lemniskit', 'init', 'shop', '--aws', 'm5d.large', '-o', outFile]);
-    expect(process.exitCode).toBe(1);
-    const message = String(errSpy.mock.calls[0]?.[0]);
-    expect(message).toMatch(/unknown AWS server "m5d\.large".*Did you mean m5\.large/);
-    expect(message).not.toMatch(/today\.aws/); // there is no file yet to remove it from
-    expect(existsSync(outFile)).toBe(false);
+    it.each([
+      ['--aws', 'c7i.xlarge', { cloud: 'aws', server: 'c7i.xlarge' }, { cpu: 4, memory: '8Gi' }],
+      ['--azure', 'Standard_D4s_v5', { cloud: 'azure', server: 'D4s_v5' }, { cpu: 4, memory: '16Gi' }],
+      ['--google', 'e2-standard-4', { cloud: 'google', server: 'e2-standard-4' }, { cpu: 4, memory: '16Gi' }],
+    ])('%s %s sizes the file like it', async (option, server, origin, size) => {
+      const { api } = await init(option, server);
+      expect(process.exitCode).toBe(0);
+      expect(api).toMatchObject(size);
+      expect(runsOn(api!)).toEqual(origin);
+    });
 
-    process.exitCode = 0;
-    await createCliProgram().parseAsync(['node', 'lemniskit', 'init', 'shop', '--aws', 'c7i.xlarge', '-o', outFile]);
-    expect(process.exitCode).toBe(0);
-    expect(parseLemnisYaml(readFileSync(outFile, 'utf8')).manifest.services.api).toMatchObject({ cpu: 4, memory: '8Gi' });
+    it('explains an unknown server and writes no file', async () => {
+      const { api, error } = await init('--aws', 'm5d.large');
+      expect(process.exitCode).toBe(1);
+      expect(error).toMatch(/unknown AWS server "m5d\.large".*Did you mean m5\.large/);
+      expect(error).not.toMatch(/today/); // there is no file yet to change
+      expect(api).toBeUndefined();
+      expect((await init('--azure', 'm7i.large')).error).toMatch(/is an AWS server, not an Azure server/);
+    });
+
+    it('asks for one cloud at a time', async () => {
+      const { api, error } = await init('--aws', 'm7i.large', '--google', 'e2-standard-2');
+      expect(process.exitCode).toBe(1);
+      expect(error).toMatch(/one cloud at a time.*--aws and --google/);
+      expect(api).toBeUndefined();
+    });
   });
 
   it.each([

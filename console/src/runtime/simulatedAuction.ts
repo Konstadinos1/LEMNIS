@@ -43,7 +43,7 @@ export function quoteManifest(yaml: string, markupPercent: number): ServiceQuote
   const { services } = estimateProjectSavings(manifest, markupPercent);
   return services.map((line) => {
     const svc = manifest.services[line.service];
-    const awsHourlyMicroUsd = hourlyMicroUsd(line.awsMonthlyUsd);
+    const awsHourlyMicroUsd = hourlyMicroUsd(line.cloudMonthlyUsd);
     const maxHourlyMicroUsd = Number(usdToMicroUsd(line.bidCapHourlyUsd));
     return {
       request: {

@@ -30,7 +30,7 @@ export const WHITEPAPER_VERSION = '3.2 (December 2026)';
 const { gib: FILES_GIB, s3MonthlyUsd, icpMonthlyUsd } = FILE_STORAGE_COMPARISON;
 const H100_BIDS = GPU_CATALOG.h100.akashHourlyUsd;
 const saved = (id: ReferenceWorkloadId): string =>
-  `${referenceEstimates().find((row) => row.id === id)?.savedPercent}%`;
+  `${referenceEstimates().find((row) => row.id === id)?.clouds.aws.savedPercent}%`;
 
 export const WHITEPAPER_SECTIONS: readonly WhitepaperSection[] = [
   {

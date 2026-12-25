@@ -17,8 +17,8 @@ export function EstimateTable({ estimate }: { estimate: ProjectSavingsEstimate }
       <>
         <strong>{line.service}</strong> <span className="cell-note">{line.specSummary}</span>
       </>,
-      line.awsBaselineLabel,
-      formatUsd(line.awsMonthlyUsd),
+      line.baselineLabel,
+      formatUsd(line.cloudMonthlyUsd),
       formatUsd(line.lemnisMonthlyUsd),
       `${line.savedPercent}%`,
       formatUsd(line.bidCapMonthlyUsd),
@@ -29,18 +29,19 @@ export function EstimateTable({ estimate }: { estimate: ProjectSavingsEstimate }
 
 function trafficRows(estimate: ProjectSavingsEstimate): TableRow[] {
   const rows: TableRow[] = [];
-  if (estimate.internetEgressGiB > 0) {
-    const aws = formatUsd(estimate.awsEgressMonthlyUsd);
+  const [traffic] = estimate.clouds;
+  if (traffic.egressGiB > 0) {
+    const aws = formatUsd(traffic.egressMonthlyUsd);
     rows.push({
       key: 'traffic to the internet',
-      cells: ['Traffic to the internet', gib(estimate.internetEgressGiB), aws, 'included', null, null],
+      cells: ['Traffic to the internet', gib(traffic.egressGiB), aws, 'included', null, null],
     });
   }
-  if (estimate.fromAwsGiB > 0) {
-    const stillPaid = formatUsd(estimate.fromAwsStillPaidToAwsUsd);
+  if (traffic.readBackGiB > 0) {
+    const stillPaid = formatUsd(traffic.readBackMonthlyUsd);
     rows.push({
       key: 'data read from AWS',
-      cells: ['Data read from AWS, still paid to AWS', gib(estimate.fromAwsGiB), 'included', stillPaid, null, null],
+      cells: ['Data read from AWS, still paid to AWS', gib(traffic.readBackGiB), 'included', stillPaid, null, null],
     });
   }
   return rows;
@@ -53,7 +54,7 @@ function totalRow(estimate: ProjectSavingsEstimate): TableRow {
     cells: [
       'Total',
       null,
-      formatUsd(estimate.totalAwsMonthlyUsd),
+      formatUsd(estimate.totalCloudMonthlyUsd),
       formatUsd(estimate.totalLemnisMonthlyUsd),
       `${estimate.totalSavedPercent}%`,
       null,

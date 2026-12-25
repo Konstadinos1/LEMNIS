@@ -59,10 +59,10 @@ describe('what the site claims', () => {
   it("shows the estimator's own numbers in the price tables", () => {
     const expected = sdk.referenceEstimates().map((row) => [
       expect.stringContaining(row.label),
-      sdk.formatUsd(row.awsMonthlyUsd),
-      sdk.formatUsd(row.awsThreeYearMonthlyUsd),
+      sdk.formatUsd(row.clouds.aws.monthlyUsd),
+      sdk.formatUsd(row.clouds.aws.threeYearMonthlyUsd!),
       sdk.formatUsd(row.lemnisMonthlyUsd),
-      `${row.savedPercent}%`,
+      `${row.clouds.aws.savedPercent}%`,
     ]);
     const { unmount } = open('');
     const landing = screen.getByRole('table', { name: /What you would pay/i });
@@ -78,10 +78,10 @@ describe('what the site claims', () => {
     const [webApi, h100, a100] = (['web-api', 'h100', 'a100'] as const).map(
       (id) => sdk.referenceEstimates().find((row) => row.id === id)!,
     );
-    expect(webApi.savedPercent, 'the headline: half').toBeGreaterThanOrEqual(50);
-    expect(h100.savedPercent, 'the headline: half').toBeGreaterThanOrEqual(50);
-    expect(h100.awsThreeYearMonthlyUsd, 'AWS wins on a 3-year H100').toBeLessThan(h100.lemnisMonthlyUsd);
-    expect(a100.savedPercent, 'an A100 is below the promise').toBeLessThan(50);
+    expect(webApi.clouds.aws.savedPercent, 'the headline: half').toBeGreaterThanOrEqual(50);
+    expect(h100.clouds.aws.savedPercent, 'the headline: half').toBeGreaterThanOrEqual(50);
+    expect(h100.clouds.aws.threeYearMonthlyUsd, 'AWS wins on a 3-year H100').toBeLessThan(h100.lemnisMonthlyUsd);
+    expect(a100.clouds.aws.savedPercent, 'an A100 is below the promise').toBeLessThan(50);
     expect(sdk.FILE_STORAGE_COMPARISON.s3MonthlyUsd, 'files belong on S3').toBeLessThan(sdk.FILE_STORAGE_COMPARISON.icpMonthlyUsd);
   });
 
@@ -106,14 +106,14 @@ describe('savings calculator', () => {
 
   it('answers for the server the visitor runs today', () => {
     open('');
-    const { estimate } = estimateFor({ awsInstance: 'c7i.2xlarge', storageGiB: 100, egressGiB: 2_000, fromAwsGiB: 0 });
+    const { estimate } = estimateFor({ server: 'c7i.2xlarge', storageGiB: 100, egressGiB: 2_000, readBackGiB: 0 });
     type(instance(), 'c7i.2xlarge');
     type(screen.getByLabelText(/Disk/i), '100');
     type(screen.getByLabelText(/Traffic to the internet/i), '2000');
     type(screen.getByLabelText(/Data read from AWS/i), '0');
     const result = screen.getByRole('region', { name: /Estimated saving/i });
-    expect(result).toHaveTextContent(sdk.formatUsd(estimate.totalAwsMonthlyUsd));
-    expect(result).toHaveTextContent(sdk.formatUsd(estimate.totalAwsThreeYearMonthlyUsd));
+    expect(result).toHaveTextContent(sdk.formatUsd(estimate.totalCloudMonthlyUsd));
+    expect(result).toHaveTextContent(sdk.formatUsd(estimate.totalCloudThreeYearMonthlyUsd!));
     expect(result).toHaveTextContent(sdk.formatUsd(estimate.totalLemnisMonthlyUsd));
     expect(result).toHaveTextContent(`${estimate.totalSavedPercent}%`);
   });

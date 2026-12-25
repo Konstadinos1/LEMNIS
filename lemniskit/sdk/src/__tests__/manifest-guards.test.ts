@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { estimateProjectSavings, parseLemnisYaml } from '../index.js';
+import {
+  CLOUDS,
+  CLOUD_IDS,
+  estimateProjectSavings,
+  parseLemnisYaml,
+  readBackGiB,
+  runsOn,
+} from '../index.js';
 
 const manifestWith = (serviceBody: string, extraTop = ''): string => `
 version: "1"
@@ -111,12 +118,16 @@ services:
     expect(() => parseLemnisYaml(yaml)).toThrow(/services\.web\.gpu\.model: use h100 or a100.*no published Akash price/);
   });
 
-  it('warns that Akash runs x86 when the service is on Graviton today', () => {
-    const { warnings } = parseLemnisYaml(manifestWith('    today:\n      aws: m7g.large\n'));
-    expect(warnings.join('\n')).toMatch(/"web".*m7g\.large.*ARM.*linux\/amd64/);
+  it.each([
+    ['aws', 'm7g.large'],
+    ['azure', 'D2ps_v5'],
+    ['google', 't2a-standard-2'],
+  ])('warns that Akash runs x86 when the service is on ARM at %s today', (cloud, server) => {
+    const { warnings } = parseLemnisYaml(manifestWith(`    today: { ${cloud}: ${server} }\n`));
+    expect(warnings.join('\n')).toMatch(new RegExp(`"web".*${server.replace('.', '\\.')}.*ARM.*linux/amd64`));
   });
 
-  it('estimator backstop refuses an unknown today.aws instead of substituting a match', () => {
+  it('estimator backstop refuses an unknown server instead of substituting a match', () => {
     // The schema rejects this first; build the object directly to exercise the estimator's own guard.
     const { manifest } = parseLemnisYaml(manifestWith('    today:\n      aws: t3a.large\n'));
     manifest.services.web.today = { aws: 'm9z.mega' };
@@ -124,25 +135,74 @@ services:
       /service "web": unknown AWS server "m9z\.mega"/,
     );
   });
-
-  it('still accepts a known today.aws instance and fargate', () => {
-    const known = parseLemnisYaml(manifestWith('    today:\n      aws: t3a.large\n')).manifest;
-    expect(estimateProjectSavings(known, 20).services[0].awsBaselineLabel).toBe('t3a.large (runs today)');
-    const fargate = parseLemnisYaml(manifestWith('    today:\n      aws: fargate\n')).manifest;
-    expect(estimateProjectSavings(fargate, 20).services[0].awsBaselineLabel).toBe('AWS Fargate (runs today)');
-  });
 });
 
-describe('@lemnis/sdk — today.aws checked at parse time', () => {
-  it('validate (parse) rejects an unknown today.aws with its path and a way forward', () => {
-    expect(() => parseLemnisYaml(manifestWith('    today:\n      aws: m5d.large\n'))).toThrow(
-      /services\.web\.today\.aws: unknown AWS server "m5d\.large".*Did you mean m5\.large.*Remove today\.aws to compare against the cheapest server that fits/,
+describe('where a service runs today', () => {
+  const web = (body: string) => parseLemnisYaml(manifestWith(body)).manifest.services.web;
+
+  it('is AWS unless the file says otherwise', () => {
+    expect(runsOn(web(''))).toEqual({ cloud: 'aws' });
+    expect(runsOn(web('    today: { aws: fargate }\n'))).toEqual({ cloud: 'aws', server: 'fargate' });
+  });
+
+  it.each(CLOUD_IDS)('can be %s, with or without the server', (cloud) => {
+    const server = CLOUDS[cloud].typicalServer;
+    expect(runsOn(web(`    today: ${cloud}\n`))).toEqual({ cloud });
+    expect(runsOn(web(`    today: { ${cloud}: ${server} }\n`))).toEqual({ cloud, server });
+    expect(runsOn(web(`    gpu: { model: h100, count: 1 }\n    today: ${cloud}\n`))).toEqual({ cloud });
+  });
+
+  it.each([
+    ['two clouds', '{ aws: m7i.large, azure: D2as_v5 }'],
+    ['no cloud', '{}'],
+    ['a cloud without a server', '{ azure: }'],
+    ['a cloud LEMNIS has no prices for', 'oracle'],
+    ['a short name for Google Cloud', '{ gcp: e2-standard-2 }'],
+    ['a server without its cloud', 'm7i.large'],
+  ])('is refused with the way to write it: %s', (_case, today) => {
+    expect(() => web(`    today: ${today}\n`)).toThrow(
+      /services\.web\.today: name one cloud: aws, azure or google\. For example "today: azure", or "today: \{ azure: D2as_v5 \}"/,
     );
   });
 
-  it('rejects today.aws on a GPU service instead of silently using the catalog GPU rate', () => {
-    const yaml = manifestWith('    gpu:\n      model: h100\n      count: 1\n    today:\n      aws: p9.mega\n');
-    expect(() => parseLemnisYaml(yaml)).toThrow(/services\.web\.today\.aws: .*GPU services/);
+  it('must be a server LEMNIS has a price for', () => {
+    expect(() => web('    today:\n      aws: m5d.large\n')).toThrow(
+      /services\.web\.today\.aws: unknown AWS server "m5d\.large"\. Did you mean m5\.large.*Write "today: aws" to compare with the cheapest server that fits/,
+    );
+    expect(() => web('    today: { azure: D2ds_v5 }\n')).toThrow(
+      /services\.web\.today\.azure: unknown Azure server "D2ds_v5"\. Did you mean D2s_v5.*Write "today: azure"/,
+    );
+    expect(() => web('    today: { azure: m7i.large }\n')).toThrow(/"m7i\.large" is an AWS server, not an Azure server/);
+  });
+
+  it('is only the cloud for a GPU service, whose price is per GPU', () => {
+    const gpuOn = (today: string) => web(`    gpu: { model: h100, count: 1 }\n    today: ${today}\n`);
+    expect(() => gpuOn('{ aws: p5.48xlarge }')).toThrow(/services\.web\.today\.aws: GPU services are compared by GPU.*Write "today: aws"/);
+    expect(() => gpuOn('{ google: a3-highgpu-8g }')).toThrow(/services\.web\.today\.google: .*Write "today: google"/);
+  });
+});
+
+describe('data a service would still read from its cloud', () => {
+  const usage = (today: string, field: string) => manifestWith(`${today}    usage: { ${field}: 50Gi }\n`);
+
+  it('is counted for the cloud the service runs on', () => {
+    expect(readBackGiB(parseLemnisYaml(usage('', 'from_aws')).manifest.services.web)).toBe(50);
+    expect(readBackGiB(parseLemnisYaml(usage('    today: google\n', 'from_google')).manifest.services.web)).toBe(50);
+    expect(readBackGiB(parseLemnisYaml(manifestWith('')).manifest.services.web)).toBe(0);
+  });
+
+  it('is refused when it names another cloud', () => {
+    expect(() => parseLemnisYaml(usage('    today: { azure: D2as_v5 }\n', 'from_aws'))).toThrow(
+      /services\.web\.usage\.from_aws: this service is compared with Azure, so use from_azure/,
+    );
+    expect(() => parseLemnisYaml(usage('', 'from_google'))).toThrow(
+      /services\.web\.usage\.from_google: this service is compared with AWS, so use from_aws or add "today: google"/,
+    );
+  });
+
+  it('asks for a region near that cloud', () => {
+    const { warnings } = parseLemnisYaml(usage('    today: azure\n', 'from_azure'));
+    expect(warnings.join('\n')).toMatch(/"web" reads data from Azure.*Set "region".*near it/);
   });
 });
 

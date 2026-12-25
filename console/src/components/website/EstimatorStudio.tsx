@@ -9,6 +9,7 @@ import {
   generateAkashSdl,
   isKnownServer,
   parseLemnisYaml,
+  runsOn,
 } from '@lemnis/sdk';
 import { formatDay } from '../../runtime/format';
 import { ManifestEditor } from '../shared/ManifestEditor';
@@ -85,7 +86,7 @@ function useOutcome(yaml: string, markup: number): Outcome {
 function calculate(yaml: string, markup: number): Outcome {
   try {
     const { manifest, warnings } = parseLemnisYaml(yaml);
-    const server = Object.values(manifest.services).find((service) => service.today)?.today?.aws;
+    const server = Object.values(manifest.services).map(runsOn).find((origin) => origin.server)?.server;
     return { answer: { estimate: estimateProjectSavings(manifest, markup), sdl: generateAkashSdl(manifest, markup), warnings, server } };
   } catch (error) {
     return { answer: null, mistake: error instanceof Error ? error.message : String(error) };
@@ -111,7 +112,7 @@ function ServerPicker({ current, onPick }: { current?: string; onPick: (yaml: st
       className="sheet sheet-pad server-picker"
       onSubmit={(event) => {
         event.preventDefault();
-        onPick(createStarterManifestYaml('my-app', { awsInstance: server }));
+        onPick(createStarterManifestYaml('my-app', { server }));
       }}
     >
       <AwsServerField value={server} onChange={setServer} />
@@ -129,7 +130,7 @@ interface SavingProps {
 }
 
 function Saving({ estimate, isOutdated, children }: SavingProps) {
-  const { project, notes, awsPricesPublished, akashPricesCheckedAt } = estimate;
+  const { project, notes, clouds, akashPricesCheckedAt } = estimate;
   return (
     <>
       <div>
@@ -144,7 +145,7 @@ function Saving({ estimate, isOutdated, children }: SavingProps) {
           <li key={note}>{note}</li>
         ))}
         <li>
-          AWS prices were published {formatDay(awsPricesPublished)}. Akash prices were checked{' '}
+          AWS prices were published {formatDay(clouds[0].pricesPublished)}. Akash prices were checked{' '}
           {formatDay(akashPricesCheckedAt)}.
         </li>
       </ul>

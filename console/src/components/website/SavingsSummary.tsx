@@ -8,8 +8,8 @@ export function SavingsSummary({ estimate }: { estimate: ProjectSavingsEstimate 
     <div className="stack-sm">
       <PriceBars
         bars={[
-          { label: 'AWS, on demand', usd: estimate.totalAwsMonthlyUsd },
-          { label: 'AWS, with a 3-year commitment', usd: estimate.totalAwsThreeYearMonthlyUsd },
+          { label: 'AWS, on demand', usd: estimate.totalCloudMonthlyUsd },
+          { label: 'AWS, with a 3-year commitment', usd: estimate.totalCloudThreeYearMonthlyUsd ?? 0 },
           { label: 'LEMNIS, estimated', usd: estimate.totalLemnisMonthlyUsd, isLemnis: true },
         ]}
       />

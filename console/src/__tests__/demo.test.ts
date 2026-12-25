@@ -46,7 +46,7 @@ describe('sample data', () => {
       const preset = MANIFEST_PRESETS.find(({ yaml }) => yaml.includes(`project: ${project}\n`));
       const { services } = estimateProjectSavings(parseLemnisYaml(preset?.yaml ?? '').manifest, DEFAULT_MARKUP_PERCENT);
       const line = services.find((candidate) => candidate.service === service);
-      expect((awsHourlyMicroUsd * HOURS_PER_MONTH) / 1e6).toBeCloseTo(line?.awsMonthlyUsd ?? 0, 1);
+      expect((awsHourlyMicroUsd * HOURS_PER_MONTH) / 1e6).toBeCloseTo(line?.cloudMonthlyUsd ?? 0, 1);
       expect(((actualHourlyMicroUsd ?? 0) * HOURS_PER_MONTH) / 1e6).toBeCloseTo(line?.lemnisMonthlyUsd ?? 0, 1);
     }
   });

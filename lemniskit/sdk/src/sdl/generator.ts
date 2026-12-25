@@ -1,6 +1,7 @@
 import yaml from 'js-yaml';
 import { estimateProjectSavings } from '../estimator/estimator.js';
 import { DEFAULT_MARKUP_PERCENT, GPU_CATALOG, HOURS_PER_MONTH, MICRO_USD_PER_USD } from '../pricing/catalog.js';
+import { cloudNames, listPriceName } from '../pricing/clouds.js';
 import { type LemnisManifest, type ServiceManifest, parseSizeToMiB } from '../schema/manifest.js';
 
 // Akash blocks average ~6 seconds -> ~600 blocks/hour -> ~438,000 blocks/month.
@@ -70,9 +71,10 @@ export function generateAkashSdl(
     deployment,
   };
 
+  const clouds = estimate.clouds.map(({ cloud }) => cloud);
   const header = [
     `# Generated deterministically by @lemnis/sdk for project "${manifest.project}"`,
-    `# Enforces <=50% of AWS on-demand baseline (or custom max_monthly_price) across ${HOURS_PER_MONTH}h/mo`,
+    `# Price limits: half of the ${cloudNames(clouds)} price (${listPriceName(clouds)}), or your max_monthly_price. A month is ${HOURS_PER_MONTH} hours.`,
   ].join('\n');
 
   return `${header}\n${yaml.dump(sdlDoc, { noRefs: true, lineWidth: 100, sortKeys: false })}`;

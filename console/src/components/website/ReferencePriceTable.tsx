@@ -21,10 +21,10 @@ export function ReferencePriceTable({ caption }: { caption: string }) {
           <>
             {row.label} <span className="cell-note">{row.size}</span>
           </>,
-          formatUsd(row.awsMonthlyUsd),
-          formatUsd(row.awsThreeYearMonthlyUsd),
+          formatUsd(row.clouds.aws.monthlyUsd),
+          formatUsd(row.clouds.aws.threeYearMonthlyUsd ?? 0),
           <strong>{formatUsd(row.lemnisMonthlyUsd)}</strong>,
-          `${row.savedPercent}%`,
+          `${row.clouds.aws.savedPercent}%`,
         ],
       }))}
     />

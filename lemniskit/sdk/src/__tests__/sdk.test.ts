@@ -2,10 +2,14 @@ import yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import {
   CLOUDS,
+  CLOUD_IDS,
+  type CloudId,
   createStarterManifestYaml,
   generateAkashSdl,
   parseLemnisYaml,
   parseSizeToMiB,
+  readBackGiB,
+  runsOn,
 } from '../index.js';
 
 interface SdlDocument {
@@ -23,13 +27,25 @@ describe('@lemnis/sdk — manifest schema & validation', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('starts from any AWS instance the customer runs today', () => {
-    for (const { id, vcpu, memoryGiB } of CLOUDS.aws.servers) {
-      const { manifest } = parseLemnisYaml(createStarterManifestYaml('shop', { awsInstance: id }));
+  it.each(CLOUD_IDS)('starts from any server the customer runs at %s today', (cloud) => {
+    for (const { id, vcpu, memoryGiB } of CLOUDS[cloud].servers) {
+      const { manifest } = parseLemnisYaml(createStarterManifestYaml('shop', { cloud, server: id }));
       const { api } = manifest.services;
-      expect([api.today?.aws, api.cpu, parseSizeToMiB(api.memory)]).toEqual([id, vcpu, memoryGiB * 1024]);
+      expect(runsOn(api)).toEqual({ cloud, server: id });
+      expect([api.cpu, parseSizeToMiB(api.memory)]).toEqual([vcpu, Math.round(memoryGiB * 1024)]);
     }
-    expect(() => createStarterManifestYaml('shop', { awsInstance: 'm5d.large' })).toThrow(/unknown AWS server "m5d\.large"/);
+    const typical = parseLemnisYaml(createStarterManifestYaml('shop', { cloud })).manifest.services.api;
+    expect(runsOn(typical)).toEqual({ cloud, server: CLOUDS[cloud].typicalServer });
+  });
+
+  it('writes the name of a server the way its cloud does', () => {
+    const today = (cloud: CloudId, server: string) =>
+      parseLemnisYaml(createStarterManifestYaml('shop', { cloud, server })).manifest.services.api.today;
+    expect(today('azure', 'standard d2as v5')).toEqual({ azure: 'D2as_v5' });
+    expect(today('aws', ' M7I.LARGE ')).toEqual({ aws: 'm7i.large' });
+    expect(today('aws', 'Fargate')).toEqual({ aws: 'fargate' });
+    expect(() => createStarterManifestYaml('shop', { server: 'm5d.large' })).toThrow(/unknown AWS server "m5d\.large"/);
+    expect(() => createStarterManifestYaml('shop', { cloud: 'azure', server: 'm7i.large' })).toThrow(/is an AWS server/);
   });
 
   it.each([
@@ -44,10 +60,11 @@ describe('@lemnis/sdk — manifest schema & validation', () => {
     expect(parseLemnisYaml(createStarterManifestYaml(name)).manifest.project).toBe(project);
   });
 
-  it('starts with the disk and traffic the customer already knows', () => {
-    const yaml = createStarterManifestYaml('shop', { storageGiB: 250, egressGiB: 0, fromAwsGiB: 75 });
+  it.each(CLOUD_IDS)('starts with the disk and traffic the customer already has at %s', (cloud) => {
+    const yaml = createStarterManifestYaml('shop', { cloud, storageGiB: 250, egressGiB: 0, readBackGiB: 75 });
     const { api } = parseLemnisYaml(yaml).manifest.services;
-    expect([api.storage, api.usage]).toEqual(['250Gi', { egress: '0Gi', from_aws: '75Gi' }]);
+    expect([api.storage, api.usage]).toEqual(['250Gi', { egress: '0Gi', [`from_${cloud}`]: '75Gi' }]);
+    expect(readBackGiB(api)).toBe(75);
   });
 
   it('warns when secret-like env keys or unpinned image tags are present', () => {
@@ -67,7 +84,7 @@ services:
     const { warnings } = parseLemnisYaml(text);
     expect(warnings.some((w) => w.includes('unpinned image tag'))).toBe(true);
     expect(warnings.some((w) => w.includes('DATABASE_URL'))).toBe(true);
-    expect(warnings.some((w) => w.includes('without a pinned region'))).toBe(true);
+    expect(warnings.some((w) => w.includes('has no region'))).toBe(true);
   });
 
   it('rejects invalid memory strings and empty services', () => {
