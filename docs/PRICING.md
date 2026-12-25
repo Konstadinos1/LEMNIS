@@ -21,7 +21,7 @@ List prices without a contract: AWS (us-east-1, 2026-12-24), Azure (East US, 202
 
 ## When your cloud is cheaper
 
-**You can sign up for three years.** AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Google Cloud for a small web API or a service with a lot of memory.
+**You can sign up for three years.** AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Google Cloud for a small web API or a service with a lot of memory. We have no 3-year prices for Azure yet.
 
 | Workload, per month | AWS, 3 years | Azure, 3 years | Google Cloud, 3 years | LEMNIS, no contract |
 |---|---|---|---|---|

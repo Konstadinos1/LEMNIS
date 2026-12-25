@@ -22,7 +22,7 @@ List prices without a contract: AWS (us-east-1, 2026-12-24), Azure (East US, 202
 
 **When your cloud is the better choice:**
 
-- **You can sign up for three years.** AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Google Cloud for a small web API or a service with a lot of memory.
+- **You can sign up for three years.** AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Google Cloud for a small web API or a service with a lot of memory. We have no 3-year prices for Azure yet.
 - **LEMNIS would save you less than half:** an A100 on AWS (44%), an A100 on Azure (47%) and a service with a lot of memory on Google Cloud (41%). It then runs only if a provider bids lower or you accept a smaller saving.
 - **You store files.** 100 GiB costs $2.30 a month on Amazon S3 and about $114.31 on the Internet Computer.
 

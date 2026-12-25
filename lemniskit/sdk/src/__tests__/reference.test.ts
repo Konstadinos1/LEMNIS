@@ -37,7 +37,7 @@ describe('the workloads in every published price table', () => {
   it('say in words where the cloud is the better choice', () => {
     expect(cheaperWithContract()).toBe(
       'AWS is then cheaper for a service with a lot of memory, an H100 or an A100; ' +
-        'Google Cloud for a small web API or a service with a lot of memory',
+        'Google Cloud for a small web API or a service with a lot of memory. We have no 3-year prices for Azure yet',
     );
     expect(savesLessThanHalf()).toBe(
       'an A100 on AWS (44%), an A100 on Azure (47%) and a service with a lot of memory on Google Cloud (41%)',
