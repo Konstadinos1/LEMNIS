@@ -4,8 +4,8 @@ import { SERVICE_LIMITS } from '../../../lemniskit/sdk/src/schema/manifest';
 import type { TestCanister } from './ic-host';
 import { ANONYMOUS_REJECTED, admin, alice, anonymous, bridge, compiledWasm, deploy, mallory, ok, refused } from './helpers';
 
-const AWS_HOURLY = 100_000n;
-const HALF_OF_AWS = AWS_HOURLY / 2n;
+const CLOUD_HOURLY = 100_000n;
+const HALF_OF_CLOUD = CLOUD_HOURLY / 2n;
 const MIB = 1_048_576n;
 
 type State = 'pending' | 'creating' | 'active' | 'updating' | 'closing' | 'closed' | 'failed';
@@ -31,8 +31,8 @@ const request = (overrides: Record<string, unknown> = {}) => ({
   storageMiB: 20_480n,
   gpuCount: 0n,
   region: ['us'],
-  awsHourlyMicroUsd: AWS_HOURLY,
-  maxHourlyMicroUsd: HALF_OF_AWS,
+  cloudHourlyMicroUsd: CLOUD_HOURLY,
+  maxHourlyMicroUsd: HALF_OF_CLOUD,
   acceptSmallerSaving: false,
   ...overrides,
 });
@@ -57,9 +57,9 @@ function activate(id: string): void {
 }
 
 describe('the 50% savings promise', () => {
-  it('refuses a price limit above half the AWS price', () => {
-    const reason = refused(compute, 'requestDeployment', [request({ maxHourlyMicroUsd: HALF_OF_AWS + 1n })], alice);
-    expect(reason).toMatch(/half the AWS price/);
+  it('refuses a price limit above half the cloud price', () => {
+    const reason = refused(compute, 'requestDeployment', [request({ maxHourlyMicroUsd: HALF_OF_CLOUD + 1n })], alice);
+    expect(reason).toMatch(/above half the cloud price/);
   });
 
   it('allows a higher limit only when the customer accepts a smaller saving', () => {
@@ -67,14 +67,14 @@ describe('the 50% savings promise', () => {
     expect(stateOf(deployment)).toBe('pending');
   });
 
-  it('refuses an Akash deployment with no AWS price to compare against', () => {
-    expect(refused(compute, 'requestDeployment', [request({ awsHourlyMicroUsd: 0n })], alice)).toMatch(/AWS price/);
+  it('refuses an Akash deployment with no cloud price to compare against', () => {
+    expect(refused(compute, 'requestDeployment', [request({ cloudHourlyMicroUsd: 0n })], alice)).toMatch(/needs the cloud price it is compared against/);
   });
 
   it('refuses a lease that costs more than the limit', () => {
     const { id } = create();
     ok(compute, 'transitionDeployment', move(id, 'creating'), bridge);
-    const lease = move(id, 'active', { rate: HALF_OF_AWS + 1n });
+    const lease = move(id, 'active', { rate: HALF_OF_CLOUD + 1n });
     expect(refused(compute, 'transitionDeployment', lease, bridge)).toMatch(/exceeds deployment bid cap/);
     expect(stateOf(read(id))).toBe('creating');
   });

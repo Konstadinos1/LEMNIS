@@ -57,7 +57,7 @@ export const PROTOCOL_28_CANISTERS: readonly CanisterSpec[] = [
       { name: 'setBridgePrincipal', kind: 'update', who: OPERATOR },
     ],
     rules: [
-      'A price limit above half of what AWS charges is refused, unless you accept a smaller saving',
+      'A price limit above half of what your cloud charges is refused, unless you accept a smaller saving',
       'A provider that asks for more than your limit is refused',
       'Closed and failed deployments stay that way, and a terminated instance never starts again',
       'You can have 50 live deployments, each within fixed limits for CPU, memory, disk and GPUs',
@@ -105,7 +105,7 @@ export const PROTOCOL_28_CANISTERS: readonly CanisterSpec[] = [
     id: 'billing',
     name: 'Billing',
     file: 'protocol-28/billing/main.mo',
-    role: 'Your prepaid credit, what you were charged, and what AWS would have cost.',
+    role: 'Your prepaid credit, what you were charged, and what your cloud would have cost.',
     methods: [
       { name: 'getOrCreateAccount', kind: 'update', who: SIGNED_IN },
       { name: 'deposit', kind: 'update', who: SIGNED_IN },

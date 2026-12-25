@@ -42,11 +42,11 @@ describe('sample data', () => {
   });
 
   it("uses the estimator's prices", () => {
-    for (const { project, service, awsHourlyMicroUsd, actualHourlyMicroUsd } of deployments) {
+    for (const { project, service, cloudHourlyMicroUsd, actualHourlyMicroUsd } of deployments) {
       const preset = MANIFEST_PRESETS.find(({ yaml }) => yaml.includes(`project: ${project}\n`));
       const { services } = estimateProjectSavings(parseLemnisYaml(preset?.yaml ?? '').manifest, DEFAULT_MARKUP_PERCENT);
       const line = services.find((candidate) => candidate.service === service);
-      expect((awsHourlyMicroUsd * HOURS_PER_MONTH) / 1e6).toBeCloseTo(line?.cloudMonthlyUsd ?? 0, 1);
+      expect((cloudHourlyMicroUsd * HOURS_PER_MONTH) / 1e6).toBeCloseTo(line?.cloudMonthlyUsd ?? 0, 1);
       expect(((actualHourlyMicroUsd ?? 0) * HOURS_PER_MONTH) / 1e6).toBeCloseTo(line?.lemnisMonthlyUsd ?? 0, 1);
     }
   });
@@ -54,7 +54,7 @@ describe('sample data', () => {
   it('adds up: credits granted are either spent or left, and each charge is cost plus markup', () => {
     const account = state.accounts[owner.principal];
     expect(account.creditsMicroUsd + account.spentMicroUsd).toBe(account.grantedMicroUsd);
-    expect(account.spentMicroUsd).toBeLessThan(account.awsEquivalentMicroUsd / 2 + 1);
+    expect(account.spentMicroUsd).toBeLessThan(account.cloudEquivalentMicroUsd / 2 + 1);
     const charges = state.usageHistory[owner.principal];
     expect(charges.length).toBeGreaterThan(0);
     for (const charge of charges) {
@@ -71,17 +71,32 @@ describe('saved demo state', () => {
   });
 
   it.each(['', '{', '{}', 'null', '[]', '{"accounts":{}}'])('is ignored when damaged: %j', (saved) => {
-    localStorage.setItem('lemnis_protocol28_state_v2', saved);
+    localStorage.setItem('lemnis_protocol28_state_v3', saved);
     expect(Object.keys(loadProtocol28State().deployments)).toEqual(Object.keys(createInitialProtocol28State().deployments));
+  });
+
+  it('is ignored when the version before this one saved it, whose prices had other names', () => {
+    const before = JSON.stringify(createInitialProtocol28State()).replaceAll('cloudHourly', 'awsHourly').replaceAll('cloudEquivalent', 'awsEquivalent');
+    localStorage.setItem('lemnis_protocol28_state_v2', before);
+    const { deployments, accounts } = loadProtocol28State();
+    for (const { cloudHourlyMicroUsd } of Object.values(deployments)) expect(cloudHourlyMicroUsd).toBeGreaterThan(0);
+    expect(accounts[owner.principal].cloudEquivalentMicroUsd).toBeGreaterThan(0);
   });
 });
 
 describe("the canisters' rules, as the demo applies them", () => {
+  it('compares with the cloud the file names', () => {
+    const onAzure = deploy('cpu: 2, memory: 8Gi, storage: 20Gi, today: { azure: D2as_v5 }');
+    expect(onAzure).toMatchObject({ state: 'active', cloud: 'azure' });
+    expect((onAzure.cloudHourlyMicroUsd * HOURS_PER_MONTH) / 1e6).toBeCloseTo(64.39, 1);
+    expect(deploy('cpu: 2, memory: 8Gi')).toMatchObject({ cloud: 'aws' });
+  });
+
   it('passes every rule check', () => {
     for (const check of runRuleChecks()) expect(check.passed, `${check.id}: ${check.detail}`).toBe(true);
   });
 
-  it('runs a service when the estimated bid is below half the AWS price', () => {
+  it('runs a service when the estimated bid is below half the cloud price', () => {
     expect(deploy('cpu: 2, memory: 8Gi')).toMatchObject({ state: 'active', acceptSmallerSaving: false, lastError: null });
   });
 

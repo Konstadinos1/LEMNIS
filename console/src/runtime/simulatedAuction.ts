@@ -29,7 +29,8 @@ export interface ServiceQuote {
     | 'storageMiB'
     | 'gpuCount'
     | 'region'
-    | 'awsHourlyMicroUsd'
+    | 'cloud'
+    | 'cloudHourlyMicroUsd'
     | 'maxHourlyMicroUsd'
     | 'acceptSmallerSaving'
   >;
@@ -43,7 +44,7 @@ export function quoteManifest(yaml: string, markupPercent: number): ServiceQuote
   const { services } = estimateProjectSavings(manifest, markupPercent);
   return services.map((line) => {
     const svc = manifest.services[line.service];
-    const awsHourlyMicroUsd = hourlyMicroUsd(line.cloudMonthlyUsd);
+    const cloudHourlyMicroUsd = hourlyMicroUsd(line.cloudMonthlyUsd);
     const maxHourlyMicroUsd = Number(usdToMicroUsd(line.bidCapHourlyUsd));
     return {
       request: {
@@ -55,10 +56,11 @@ export function quoteManifest(yaml: string, markupPercent: number): ServiceQuote
         storageMiB: parseSizeToMiB(svc.storage),
         gpuCount: svc.gpu?.count ?? 0,
         region: manifest.region ?? DEFAULT_REGION,
-        awsHourlyMicroUsd,
+        cloud: line.cloud,
+        cloudHourlyMicroUsd,
         maxHourlyMicroUsd,
         // Only max_monthly_price in the manifest can lift the limit above half.
-        acceptSmallerSaving: maxHourlyMicroUsd * 2 > awsHourlyMicroUsd,
+        acceptSmallerSaving: maxHourlyMicroUsd * 2 > cloudHourlyMicroUsd,
       },
       isPublic: svc.expose.some((port) => !port.to?.length),
       likelyBidMicroUsd: hourlyMicroUsd(line.lemnisMonthlyUsd),

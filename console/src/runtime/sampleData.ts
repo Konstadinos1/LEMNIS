@@ -129,7 +129,7 @@ function sampleAccount(owner: string, charges: UsageLedgerRecord[], createdAt: n
     creditsMicroUsd: grantedMicroUsd - spentMicroUsd,
     grantedMicroUsd,
     spentMicroUsd,
-    awsEquivalentMicroUsd: sum(charges, (charge) => charge.awsEquivalentMicroUsd),
+    cloudEquivalentMicroUsd: sum(charges, (charge) => charge.cloudEquivalentMicroUsd),
     createdAt,
   };
 }
@@ -154,7 +154,7 @@ function dailyCharges({ id, owner, project, service, ...deployment }: Deployment
       cyclesCharged: 0,
       akashCostMicroUsd: Math.round(chargedMicroUsd / (1 + DEFAULT_MARKUP_PERCENT / 100)),
       chargedMicroUsd,
-      awsEquivalentMicroUsd: deployment.awsHourlyMicroUsd * HOURS_PER_DAY,
+      cloudEquivalentMicroUsd: deployment.cloudHourlyMicroUsd * HOURS_PER_DAY,
       timestamp,
     };
   });

@@ -10,6 +10,7 @@ import {
 import { DataTable } from '../shared/DataTable';
 import { ManifestEditor } from '../shared/ManifestEditor';
 import { Address } from './Address';
+import { CloudPrice } from './CloudPrice';
 import { InstancePanel } from './InstancePanel';
 import type { Notice, SectionProps } from './section';
 
@@ -22,7 +23,7 @@ const COLUMNS = [
   { label: 'Service' },
   { label: 'State' },
   { label: 'Details' },
-  { label: 'AWS / month', numeric: true },
+  { label: 'Your cloud / month', numeric: true },
   { label: 'You pay / month', numeric: true },
   { label: 'Action', numeric: true },
 ];
@@ -111,10 +112,10 @@ function cellsOf(dep: DeploymentRecord, onClose: () => void) {
     </>,
     <span className={`badge ${tone}`}>{label}</span>,
     isActive ? <Address uri={dep.providerUri} /> : dep.lastError,
-    formatMonthly(dep.awsHourlyMicroUsd),
+    <CloudPrice dep={dep} />,
     paid === null ? null : (
       <>
-        {formatMonthly(paid)} <span className="cell-note">{savedPercent(dep.awsHourlyMicroUsd, paid)}% less</span>
+        {formatMonthly(paid)} <span className="cell-note">{savedPercent(dep.cloudHourlyMicroUsd, paid)}% less</span>
       </>
     ),
     isActive ? (

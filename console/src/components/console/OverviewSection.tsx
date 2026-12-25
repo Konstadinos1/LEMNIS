@@ -6,6 +6,7 @@ import { DataTable } from '../shared/DataTable';
 import { PriceBars } from '../shared/PriceBars';
 import { Stat } from '../shared/Stat';
 import { Address } from './Address';
+import { CloudPrice } from './CloudPrice';
 import type { SectionProps } from './section';
 
 const HOURS_PER_DAY = 24;
@@ -13,7 +14,7 @@ const MICRO_USD_PER_USD = 1_000_000;
 const COLUMNS = [
   { label: 'Service' },
   { label: 'Address' },
-  { label: 'AWS / month', numeric: true },
+  { label: 'Your cloud / month', numeric: true },
   { label: 'You pay / month', numeric: true },
   { label: 'Saved', numeric: true },
 ];
@@ -22,7 +23,7 @@ export function OverviewSection({ state, persona }: Pick<SectionProps, 'state' |
   const running = Object.values(state.deployments).filter(
     (dep) => dep.owner === persona.principal && dep.state === 'active',
   );
-  const { creditsMicroUsd: credit = 0, spentMicroUsd: spent = 0, awsEquivalentMicroUsd: aws = 0 } =
+  const { creditsMicroUsd: credit = 0, spentMicroUsd: spent = 0, cloudEquivalentMicroUsd: cloud = 0 } =
     state.accounts[persona.principal] ?? {};
   const hourly = running.reduce((total, dep) => total + (dep.actualHourlyMicroUsd ?? 0), 0);
 
@@ -33,11 +34,11 @@ export function OverviewSection({ state, persona }: Pick<SectionProps, 'state' |
         <Stat label="You pay now" value={`${formatMonthly(hourly)} a month`} />
         <Stat
           label="Saved so far"
-          value={formatMicroUsd(aws - spent)}
-          hint={aws > 0 ? `${savedPercent(aws, spent)}% less than AWS on demand` : undefined}
+          value={formatMicroUsd(cloud - spent)}
+          hint={cloud > 0 ? `${savedPercent(cloud, spent)}% less than your cloud’s list price` : undefined}
         />
       </dl>
-      {aws > 0 && <SpentPanel aws={aws} spent={spent} />}
+      {cloud > 0 && <SpentPanel cloud={cloud} spent={spent} />}
       <section className="sheet sheet-pad stack-sm" aria-labelledby="running-title">
         <div className="row-between">
           <h2 id="running-title" className="panel-title">
@@ -58,7 +59,7 @@ export function OverviewSection({ state, persona }: Pick<SectionProps, 'state' |
   );
 }
 
-function SpentPanel({ aws, spent }: { aws: number; spent: number }) {
+function SpentPanel({ cloud, spent }: { cloud: number; spent: number }) {
   return (
     <section className="sheet sheet-pad stack-sm" aria-labelledby="spent-title">
       <h2 id="spent-title" className="panel-title">
@@ -66,7 +67,7 @@ function SpentPanel({ aws, spent }: { aws: number; spent: number }) {
       </h2>
       <PriceBars
         bars={[
-          { label: 'AWS would have charged', usd: aws / MICRO_USD_PER_USD },
+          { label: 'Your cloud would have charged', usd: cloud / MICRO_USD_PER_USD },
           { label: 'You paid LEMNIS', usd: spent / MICRO_USD_PER_USD, isLemnis: true },
         ]}
       />
@@ -83,9 +84,9 @@ function toRow(dep: DeploymentRecord) {
         <strong>{dep.service}</strong> <span className="cell-note">{dep.project}</span>
       </>,
       <Address uri={dep.providerUri} />,
-      formatMonthly(dep.awsHourlyMicroUsd),
+      <CloudPrice dep={dep} />,
       formatMonthly(paid),
-      `${savedPercent(dep.awsHourlyMicroUsd, paid)}%`,
+      `${savedPercent(dep.cloudHourlyMicroUsd, paid)}%`,
     ],
   };
 }

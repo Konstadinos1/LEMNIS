@@ -11,7 +11,7 @@ const SHOWN_CHARGES = 8;
 const COLUMNS = [
   { label: 'Day' },
   { label: 'Service' },
-  { label: 'AWS price', numeric: true },
+  { label: 'Your cloud', numeric: true },
   { label: 'Akash provider', numeric: true },
   { label: 'You paid', numeric: true },
 ];
@@ -50,7 +50,7 @@ export function BillingSection({ state, persona, run }: SectionProps) {
 }
 
 function AccountStats({ state, persona }: Pick<SectionProps, 'state' | 'persona'>) {
-  const { creditsMicroUsd: credit = 0, spentMicroUsd: spent = 0, awsEquivalentMicroUsd: aws = 0, balanceCycles = 0 } =
+  const { creditsMicroUsd: credit = 0, spentMicroUsd: spent = 0, cloudEquivalentMicroUsd: cloud = 0, balanceCycles = 0 } =
     state.accounts[persona.principal] ?? {};
   return (
     <dl className="grid-4">
@@ -58,7 +58,7 @@ function AccountStats({ state, persona }: Pick<SectionProps, 'state' | 'persona'
       <Stat
         label="Spent so far"
         value={formatMicroUsd(spent)}
-        hint={aws > 0 ? `${savedPercent(aws, spent)}% less than AWS on demand` : undefined}
+        hint={cloud > 0 ? `${savedPercent(cloud, spent)}% less than your cloud’s list price` : undefined}
       />
       <Stat
         label="Cycles"
@@ -93,7 +93,7 @@ function ChargesPanel({ charges }: { charges: UsageLedgerRecord[] }) {
           cells: [
             new Date(charge.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
             charge.service,
-            formatMicroUsd(charge.awsEquivalentMicroUsd),
+            formatMicroUsd(charge.cloudEquivalentMicroUsd),
             formatMicroUsd(charge.akashCostMicroUsd),
             <strong>{formatMicroUsd(charge.chargedMicroUsd)}</strong>,
           ],

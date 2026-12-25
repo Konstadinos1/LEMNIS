@@ -91,10 +91,14 @@ describe('metered usage', () => {
     ok(billing, 'grantCredits', [alice, 10n * USD, 'invoice 1'], admin);
   });
 
-  it('adds the markup and tracks the AWS equivalent', () => {
+  it('adds the markup and tracks what the customer’s cloud would have charged', () => {
     const usage = ok<Usage>(billing, 'recordUsage', ['dep-0#1', alice, 'api', USD, 3n * USD], bridge);
     expect(usage).toEqual({ remainingCreditsMicroUsd: 8_800_000n, exhausted: false, duplicate: false });
-    expect(ok(billing, 'getSavingsSummary', [], alice)).toMatchObject({ spentMicroUsd: 1_200_000n, savedMicroUsd: 1_800_000n });
+    expect(ok(billing, 'getSavingsSummary', [], alice)).toMatchObject({
+      spentMicroUsd: 1_200_000n,
+      cloudEquivalentMicroUsd: 3n * USD,
+      savedMicroUsd: 1_800_000n,
+    });
   });
 
   it('charges a metering period once, however often the bridge retries it', () => {

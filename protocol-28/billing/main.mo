@@ -23,7 +23,7 @@ persistent actor Billing {
         creditsMicroUsd: Nat;        // Prepaid USD credits (1 USD = 1_000_000 micro-USD)
         grantedMicroUsd: Nat;        // Lifetime granted USD credits
         spentMicroUsd: Nat;          // Lifetime billed USD credits
-        awsEquivalentMicroUsd: Nat;  // Lifetime AWS on-demand equivalent for savings tracking
+        cloudEquivalentMicroUsd: Nat; // Lifetime list price at the customer's cloud, for savings tracking
         createdAt: Time.Time;
     };
 
@@ -34,14 +34,14 @@ persistent actor Billing {
         cyclesCharged: Nat;
         akashCostMicroUsd: Nat;
         chargedMicroUsd: Nat;
-        awsEquivalentMicroUsd: Nat;
+        cloudEquivalentMicroUsd: Nat;
         timestamp: Time.Time;
     };
 
     public type SavingsSummary = {
         remainingCreditsMicroUsd: Nat;
         spentMicroUsd: Nat;
-        awsEquivalentMicroUsd: Nat;
+        cloudEquivalentMicroUsd: Nat;
         savedMicroUsd: Nat;
         markupBps: Nat;
     };
@@ -108,7 +108,7 @@ persistent actor Billing {
             creditsMicroUsd = 0;
             grantedMicroUsd = 0;
             spentMicroUsd = 0;
-            awsEquivalentMicroUsd = 0;
+            cloudEquivalentMicroUsd = 0;
             createdAt = Time.now();
         }
     };
@@ -286,7 +286,7 @@ persistent actor Billing {
                     cyclesCharged = amount;
                     akashCostMicroUsd = 0;
                     chargedMicroUsd = 0;
-                    awsEquivalentMicroUsd = 0;
+                    cloudEquivalentMicroUsd = 0;
                     timestamp = Time.now();
                 };
                 appendUserUsage(user, rec);
@@ -301,7 +301,7 @@ persistent actor Billing {
         user: Principal,
         service: Text,
         akashCostMicroUsd: Nat,
-        awsEquivalentMicroUsd: Nat
+        cloudEquivalentMicroUsd: Nat
     ) : async Result.Result<UsageChargeResult, Text> {
         if (not isAuthorizedCharger(msg.caller)) {
             return #err(ERR_UNAUTHORIZED_CHARGER);
@@ -339,7 +339,7 @@ persistent actor Billing {
             account with
             creditsMicroUsd = remaining;
             spentMicroUsd = account.spentMicroUsd + actualDebit;
-            awsEquivalentMicroUsd = account.awsEquivalentMicroUsd + awsEquivalentMicroUsd;
+            cloudEquivalentMicroUsd = account.cloudEquivalentMicroUsd + cloudEquivalentMicroUsd;
         };
         accounts := principalOps.put(accounts, user, updated);
 
@@ -350,7 +350,7 @@ persistent actor Billing {
             cyclesCharged = 0;
             akashCostMicroUsd = akashCostMicroUsd;
             chargedMicroUsd = actualDebit;
-            awsEquivalentMicroUsd = awsEquivalentMicroUsd;
+            cloudEquivalentMicroUsd = cloudEquivalentMicroUsd;
             timestamp = Time.now();
         };
         recordedUsageKeys := textOps.put(recordedUsageKeys, idempotencyKey, rec);
@@ -396,7 +396,7 @@ persistent actor Billing {
         }
     };
 
-    // Compute caller's cumulative savings vs AWS on-demand baseline.
+    // Compute the caller's cumulative savings against the list prices of their cloud.
     public shared query(msg) func getSavingsSummary() : async Result.Result<SavingsSummary, Text> {
         if (Principal.isAnonymous(msg.caller)) {
             return #err(ERR_ANONYMOUS);
@@ -405,15 +405,15 @@ persistent actor Billing {
             case (?a) { a };
             case null { emptyAccount(msg.caller) };
         };
-        let saved : Nat = if (acc.awsEquivalentMicroUsd >= acc.spentMicroUsd) {
-            acc.awsEquivalentMicroUsd - acc.spentMicroUsd
+        let saved : Nat = if (acc.cloudEquivalentMicroUsd >= acc.spentMicroUsd) {
+            acc.cloudEquivalentMicroUsd - acc.spentMicroUsd
         } else {
             0
         };
         #ok({
             remainingCreditsMicroUsd = acc.creditsMicroUsd;
             spentMicroUsd = acc.spentMicroUsd;
-            awsEquivalentMicroUsd = acc.awsEquivalentMicroUsd;
+            cloudEquivalentMicroUsd = acc.cloudEquivalentMicroUsd;
             savedMicroUsd = saved;
             markupBps = markupBps;
         })

@@ -53,9 +53,9 @@ persistent actor Compute {
         storageMiB: Nat;
         gpuCount: Nat;
         region: ?Text;
-        awsHourlyMicroUsd: Nat;
+        cloudHourlyMicroUsd: Nat;
         maxHourlyMicroUsd: Nat;
-        // The customer explicitly allows a price above half the AWS price.
+        // The customer explicitly allows a price above half the cloud price.
         acceptSmallerSaving: Bool;
     };
 
@@ -70,7 +70,7 @@ persistent actor Compute {
         storageMiB: Nat;
         gpuCount: Nat;
         region: ?Text;
-        awsHourlyMicroUsd: Nat;
+        cloudHourlyMicroUsd: Nat;
         maxHourlyMicroUsd: Nat;
         acceptSmallerSaving: Bool;
         actualHourlyMicroUsd: ?Nat;
@@ -98,8 +98,9 @@ persistent actor Compute {
     transient let MAX_GPU_COUNT : Nat = 8;
     transient let MAX_TEXT_LEN : Nat = 256;
     transient let MAX_REGION_LEN : Nat = 32;
-    // The savings promise: a price limit may be at most 1/2 of the AWS price.
-    transient let PROMISED_AWS_DIVISOR : Nat = 2;
+    // The savings promise: a price limit may be at most 1/2 of what the customer's
+    // cloud (AWS, Azure or Google Cloud) charges.
+    transient let PROMISED_CLOUD_DIVISOR : Nat = 2;
     // Finished records kept per owner. Opening and closing costs a caller nothing,
     // so without a limit anyone could fill the canister's memory.
     transient let MAX_FINISHED_PER_OWNER : Nat = 100;
@@ -111,8 +112,8 @@ persistent actor Compute {
     transient let ERR_DEPLOYMENT_NOT_FOUND : Text = "Deployment not found";
     transient let ERR_INVALID_MEMORY : Text = "Memory must be between 64 MiB and 64 GiB";
     transient let ERR_QUOTA_EXCEEDED : Text = "Active resource quota exceeded";
-    transient let ERR_NO_AWS_PRICE : Text = "An Akash deployment needs the AWS price it is compared against";
-    transient let ERR_CAP_ABOVE_PROMISE : Text = "Price limit is above half the AWS price; set acceptSmallerSaving to allow it";
+    transient let ERR_NO_CLOUD_PRICE : Text = "An Akash deployment needs the cloud price it is compared against";
+    transient let ERR_CAP_ABOVE_PROMISE : Text = "Price limit is above half the cloud price; set acceptSmallerSaving to allow it";
     transient let ERR_NO_LEASE_PRICE : Text = "An active deployment needs its hourly price";
 
     // Map operations (transient: function records are non-stable).
@@ -266,10 +267,10 @@ persistent actor Compute {
             return ?"Maximum hourly bid cap must be greater than zero";
         };
         if (req.target == #akash) {
-            if (req.awsHourlyMicroUsd == 0) {
-                return ?ERR_NO_AWS_PRICE;
+            if (req.cloudHourlyMicroUsd == 0) {
+                return ?ERR_NO_CLOUD_PRICE;
             };
-            let keepsPromise = req.maxHourlyMicroUsd * PROMISED_AWS_DIVISOR <= req.awsHourlyMicroUsd;
+            let keepsPromise = req.maxHourlyMicroUsd * PROMISED_CLOUD_DIVISOR <= req.cloudHourlyMicroUsd;
             if (not keepsPromise and not req.acceptSmallerSaving) {
                 return ?ERR_CAP_ABOVE_PROMISE;
             };
@@ -454,7 +455,7 @@ persistent actor Compute {
             storageMiB = req.storageMiB;
             gpuCount = req.gpuCount;
             region = req.region;
-            awsHourlyMicroUsd = req.awsHourlyMicroUsd;
+            cloudHourlyMicroUsd = req.cloudHourlyMicroUsd;
             maxHourlyMicroUsd = req.maxHourlyMicroUsd;
             acceptSmallerSaving = req.acceptSmallerSaving;
             actualHourlyMicroUsd = null;

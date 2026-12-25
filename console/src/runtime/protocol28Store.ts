@@ -4,7 +4,7 @@
  * The canisters themselves are tested in protocol-28/tests.
  */
 
-import { MAX_MARKUP_PERCENT } from '@lemnis/sdk';
+import { type CloudId, MAX_MARKUP_PERCENT } from '@lemnis/sdk';
 import { ANONYMOUS_PRINCIPAL, createInitialProtocol28State } from './sampleData';
 import { type ServiceQuote, bidAboveLimit, quoteManifest, settleAuction } from './simulatedAuction';
 
@@ -66,7 +66,9 @@ export interface DeploymentRecord {
   storageMiB: number;
   gpuCount: number;
   region: string;
-  awsHourlyMicroUsd: number;
+  /** Where the service runs today. The canister stores only the price. */
+  cloud: CloudId;
+  cloudHourlyMicroUsd: number;
   maxHourlyMicroUsd: number;
   acceptSmallerSaving: boolean;
   actualHourlyMicroUsd: number | null;
@@ -122,7 +124,7 @@ export interface BillingAccountRecord {
   creditsMicroUsd: number;
   grantedMicroUsd: number;
   spentMicroUsd: number;
-  awsEquivalentMicroUsd: number;
+  cloudEquivalentMicroUsd: number;
   createdAt: number;
 }
 
@@ -133,7 +135,7 @@ export interface UsageLedgerRecord {
   cyclesCharged: number;
   akashCostMicroUsd: number;
   chargedMicroUsd: number;
-  awsEquivalentMicroUsd: number;
+  cloudEquivalentMicroUsd: number;
   timestamp: number;
 }
 
@@ -157,7 +159,8 @@ export interface Protocol28State {
 
 export type OpResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
-const STORAGE_KEY = 'lemnis_protocol28_state_v2';
+// A new number whenever the saved fields change, so older data is left alone.
+const STORAGE_KEY = 'lemnis_protocol28_state_v3';
 const BUCKET_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 const TABLE_NAME_RE = /^[a-z0-9_-]{3,63}$/;
 const MIN_MEMORY_BYTES = 67_108_864;
@@ -629,7 +632,7 @@ function newAccount(owner: string): BillingAccountRecord {
     creditsMicroUsd: 0,
     grantedMicroUsd: 0,
     spentMicroUsd: 0,
-    awsEquivalentMicroUsd: 0,
+    cloudEquivalentMicroUsd: 0,
     createdAt: Date.now(),
   };
 }

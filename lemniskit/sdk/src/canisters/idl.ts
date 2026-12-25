@@ -95,7 +95,7 @@ export const computeIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     storageMiB: T.Nat,
     gpuCount: T.Nat,
     region: T.Opt(T.Text),
-    awsHourlyMicroUsd: T.Nat,
+    cloudHourlyMicroUsd: T.Nat,
     maxHourlyMicroUsd: T.Nat,
     acceptSmallerSaving: T.Bool,
   });
@@ -110,7 +110,7 @@ export const computeIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     storageMiB: T.Nat,
     gpuCount: T.Nat,
     region: T.Opt(T.Text),
-    awsHourlyMicroUsd: T.Nat,
+    cloudHourlyMicroUsd: T.Nat,
     maxHourlyMicroUsd: T.Nat,
     acceptSmallerSaving: T.Bool,
     actualHourlyMicroUsd: T.Opt(T.Nat),
@@ -215,7 +215,7 @@ export const billingIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     creditsMicroUsd: T.Nat,
     grantedMicroUsd: T.Nat,
     spentMicroUsd: T.Nat,
-    awsEquivalentMicroUsd: T.Nat,
+    cloudEquivalentMicroUsd: T.Nat,
     createdAt: T.Int,
   });
   const UsageRecord = T.Record({
@@ -225,13 +225,13 @@ export const billingIdlFactory: IDL.InterfaceFactory = ({ IDL: T }) => {
     cyclesCharged: T.Nat,
     akashCostMicroUsd: T.Nat,
     chargedMicroUsd: T.Nat,
-    awsEquivalentMicroUsd: T.Nat,
+    cloudEquivalentMicroUsd: T.Nat,
     timestamp: T.Int,
   });
   const SavingsSummary = T.Record({
     remainingCreditsMicroUsd: T.Nat,
     spentMicroUsd: T.Nat,
-    awsEquivalentMicroUsd: T.Nat,
+    cloudEquivalentMicroUsd: T.Nat,
     savedMicroUsd: T.Nat,
     markupBps: T.Nat,
   });
