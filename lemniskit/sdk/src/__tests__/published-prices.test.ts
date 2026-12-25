@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   AKASH_PRICES_CHECKED_AT,
-  AWS_PRICES_PUBLISHED,
+  CLOUDS,
   FILE_STORAGE_COMPARISON,
   type ReferenceEstimate,
   formatUsd,
@@ -26,7 +26,7 @@ describe.each(['README.md', 'docs/PRICING.md', 'docs/ARCHITECTURE.md'])('%s', (f
   });
 
   it('dates the prices and says what storing files on the Internet Computer costs', () => {
-    expect(text).toContain(AWS_PRICES_PUBLISHED);
+    expect(text).toContain(CLOUDS.aws.pricesPublished);
     expect(text).toContain(AKASH_PRICES_CHECKED_AT);
     expect(text).toContain(formatUsd(FILE_STORAGE_COMPARISON.s3MonthlyUsd));
     expect(text).toContain(formatUsd(FILE_STORAGE_COMPARISON.icpMonthlyUsd));

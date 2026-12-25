@@ -1,7 +1,7 @@
 import yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import {
-  AWS_INSTANCES,
+  CLOUDS,
   createStarterManifestYaml,
   generateAkashSdl,
   parseLemnisYaml,
@@ -24,12 +24,12 @@ describe('@lemnis/sdk — manifest schema & validation', () => {
   });
 
   it('starts from any AWS instance the customer runs today', () => {
-    for (const { id, vcpu, memoryGiB } of AWS_INSTANCES) {
+    for (const { id, vcpu, memoryGiB } of CLOUDS.aws.servers) {
       const { manifest } = parseLemnisYaml(createStarterManifestYaml('shop', { awsInstance: id }));
       const { api } = manifest.services;
       expect([api.today?.aws, api.cpu, parseSizeToMiB(api.memory)]).toEqual([id, vcpu, memoryGiB * 1024]);
     }
-    expect(() => createStarterManifestYaml('shop', { awsInstance: 'm5d.large' })).toThrow(/unknown AWS instance "m5d\.large"/);
+    expect(() => createStarterManifestYaml('shop', { awsInstance: 'm5d.large' })).toThrow(/unknown AWS server "m5d\.large"/);
   });
 
   it.each([

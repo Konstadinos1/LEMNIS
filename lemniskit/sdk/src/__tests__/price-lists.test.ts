@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AWS_INSTANCE_ROWS, AWS_PRICES_PUBLISHED } from '../pricing/aws-prices.generated.js';
 import { AZURE_PRICES, AZURE_PRICES_PUBLISHED, AZURE_SERVER_ROWS } from '../pricing/azure-prices.generated.js';
 import { GOOGLE_PRICES, GOOGLE_PRICES_PUBLISHED, GOOGLE_SERVER_ROWS } from '../pricing/google-prices.generated.js';
 
@@ -14,9 +15,14 @@ function perMonth(rows: readonly Row[], name: string) {
 }
 
 // Machines with GPUs, a built-in data disk, or a size nobody else can order.
-const NOT_ORDINARY = { Azure: /^Standard|^[^ABDEF]|\d[a-z]*d|\d-\d|Promo/, Google: /lssd|metal|custom|^(?:a\d|g[2-9])/ };
+const NOT_ORDINARY = {
+  AWS: /^[^cmrt]|metal|^\w\dg?\w*[dn]\./,
+  Azure: /^Standard|^[^ABDEF]|\d[a-z]*d|\d-\d|Promo/,
+  Google: /lssd|metal|custom|^(?:a\d|g[2-9])/,
+};
 
 describe.each([
+  ['AWS', AWS_PRICES_PUBLISHED, AWS_INSTANCE_ROWS],
   ['Azure', AZURE_PRICES_PUBLISHED, AZURE_SERVER_ROWS],
   ['Google', GOOGLE_PRICES_PUBLISHED, GOOGLE_SERVER_ROWS],
 ] as const)("%s's price list", (cloud, published, rows) => {
@@ -32,6 +38,10 @@ describe.each([
       if (threeYear !== null) expect(threeYear, id).toBeLessThan(hourly);
     }
   });
+});
+
+it("AWS's prices come from Amazon's own list", () => {
+  expect(perMonth(AWS_INSTANCE_ROWS, 'm7i.large')).toEqual({ vcpu: 2, memoryGiB: 8, monthly: 73.58, threeYear: 33.38 });
 });
 
 describe("Azure's prices", () => {

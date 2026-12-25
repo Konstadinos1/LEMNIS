@@ -143,7 +143,7 @@ services:
     await createCliProgram().parseAsync(['node', 'lemniskit', 'init', 'shop', '--aws', 'm5d.large', '-o', outFile]);
     expect(process.exitCode).toBe(1);
     const message = String(errSpy.mock.calls[0]?.[0]);
-    expect(message).toMatch(/unknown AWS instance "m5d\.large".*Did you mean m5\.large/);
+    expect(message).toMatch(/unknown AWS server "m5d\.large".*Did you mean m5\.large/);
     expect(message).not.toMatch(/today\.aws/); // there is no file yet to remove it from
     expect(existsSync(outFile)).toBe(false);
 

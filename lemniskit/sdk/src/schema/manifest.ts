@@ -1,7 +1,7 @@
 import yaml from 'js-yaml';
 import { z } from 'zod';
-import { FARGATE, findAwsInstance, unknownInstanceMessage } from '../pricing/aws-instances.js';
 import { GPU_MODELS } from '../pricing/catalog.js';
+import { findServer, isContainerService, isKnownServer, unknownServerMessage } from '../pricing/servers.js';
 
 const SIZE_PATTERN = /^(\d+(?:\.\d+)?)(Mi|Gi|Ti)$/i;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -146,11 +146,11 @@ function checkTodayAws(
     });
     return;
   }
-  if (svc.today.aws.toLowerCase().trim() !== FARGATE && !findAwsInstance(svc.today.aws)) {
+  if (!isKnownServer('aws', svc.today.aws)) {
     ctx.addIssue({
       code: 'custom',
       path,
-      message: `${unknownInstanceMessage(svc.today.aws)}. Remove today.aws to compare against the cheapest instance that fits`,
+      message: `${unknownServerMessage('aws', svc.today.aws)}. Remove today.aws to compare against the cheapest server that fits`,
     });
   }
 }
@@ -229,7 +229,7 @@ function collectManifestWarnings(manifest: LemnisManifest): string[] {
     if (svc.image.endsWith(':latest') || !svc.image.includes(':')) {
       warnings.push(`Service "${serviceName}" uses an unpinned image tag ("${svc.image}"). Pin an explicit version tag or digest.`);
     }
-    if (svc.today && findAwsInstance(svc.today.aws)?.arm) {
+    if (svc.today && findServer('aws', svc.today.aws)?.arm) {
       warnings.push(
         `Service "${serviceName}" runs on ${svc.today.aws} today, which is ARM. Akash providers run x86, so publish a linux/amd64 image first.`,
       );
@@ -269,8 +269,8 @@ export function createStarterManifestYaml(
   { awsInstance = 'm7i.large', storageGiB = 20, egressGiB = 500, fromAwsGiB = 50 }: StarterOptions = {},
 ): string {
   const today = awsInstance.toLowerCase().trim();
-  const size = today === FARGATE ? STARTER_FARGATE_SIZE : findAwsInstance(today);
-  if (!size) throw new Error(unknownInstanceMessage(awsInstance));
+  const size = isContainerService('aws', today) ? STARTER_FARGATE_SIZE : findServer('aws', today);
+  if (!size) throw new Error(unknownServerMessage('aws', awsInstance));
   const memory = Number.isInteger(size.memoryGiB) ? `${size.memoryGiB}Gi` : `${size.memoryGiB * 1024}Mi`;
   return `version: "1"
 project: ${starterProjectName(projectName)}

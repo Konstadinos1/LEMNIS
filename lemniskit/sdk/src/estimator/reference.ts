@@ -1,4 +1,5 @@
-import { AWS_PRICES, ICP_STORAGE_GIB_MONTH_USD } from '../pricing/catalog.js';
+import { AWS_PRICES } from '../pricing/aws-prices.generated.js';
+import { ICP_STORAGE_GIB_MONTH_USD } from '../pricing/catalog.js';
 import { LemnisManifestSchema } from '../schema/manifest.js';
 import { estimateProjectSavings } from './estimator.js';
 import { roundCents } from './prices.js';

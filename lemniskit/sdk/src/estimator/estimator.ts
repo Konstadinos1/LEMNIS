@@ -1,7 +1,5 @@
 import {
   AKASH_PRICES_CHECKED_AT,
-  AWS_EGRESS_FREE_GIB_MONTH,
-  AWS_PRICES_PUBLISHED,
   DEFAULT_MARKUP_PERCENT,
   GPU_CATALOG,
   HOURS_PER_MONTH,
@@ -9,18 +7,19 @@ import {
   MICRO_USD_PER_USD,
   TARGET_SAVINGS_RATIO,
 } from '../pricing/catalog.js';
+import { CLOUDS } from '../pricing/clouds.js';
 import type { LemnisManifest, ServiceManifest } from '../schema/manifest.js';
 import { buildNotes } from './notes.js';
 import {
   MIB_PER_GIB,
   akashMonthlyUsd,
   awsBaseline,
-  awsEgressUsd,
   lemnisServiceMonthlyUsd,
   roundCents,
   savedPercent,
   sizeOf,
   toGiB,
+  trafficUsd,
 } from './prices.js';
 
 const CENTS_PER_USD = 100;
@@ -75,8 +74,8 @@ export function estimateProjectSavings(
   const services = Object.entries(manifest.services).map(([name, svc]) => estimateService(name, svc, markupPercent));
   const internetEgressGiB = sumUsage(manifest, 'egress');
   const fromAwsGiB = sumUsage(manifest, 'from_aws');
-  const awsEgressMonthlyUsd = roundCents(awsEgressUsd(Math.max(0, internetEgressGiB - AWS_EGRESS_FREE_GIB_MONTH)));
-  const fromAwsStillPaidToAwsUsd = roundCents(awsEgressUsd(fromAwsGiB));
+  const awsEgressMonthlyUsd = roundCents(trafficUsd(CLOUDS.aws.internetTiers, internetEgressGiB));
+  const fromAwsStillPaidToAwsUsd = roundCents(trafficUsd(CLOUDS.aws.readBackTiers, fromAwsGiB));
 
   const total = (pick: (line: ServiceEstimateLine) => number, extra: number): number =>
     roundCents(services.reduce((sum, line) => sum + pick(line), extra));
@@ -86,7 +85,7 @@ export function estimateProjectSavings(
   const estimate: ProjectSavingsEstimate = {
     project: manifest.project,
     region: manifest.region,
-    awsPricesPublished: AWS_PRICES_PUBLISHED,
+    awsPricesPublished: CLOUDS.aws.pricesPublished,
     akashPricesCheckedAt: AKASH_PRICES_CHECKED_AT,
     markupPercent,
     services,

@@ -1,8 +1,7 @@
 import { ArrowRight, Check } from 'lucide-react';
 import {
   AKASH_PRICES_CHECKED_AT,
-  AWS_PRICES,
-  AWS_PRICES_PUBLISHED,
+  CLOUDS,
   DEFAULT_MARKUP_PERCENT,
   FILE_STORAGE_COMPARISON,
   MAX_MARKUP_PERCENT,
@@ -44,7 +43,7 @@ const STEPS = [
 const FITS = [
   'Web APIs, websites and background workers that run in Docker',
   'AI inference on NVIDIA H100 and A100 GPUs',
-  `Services with a lot of traffic. AWS charges ${formatUsd(AWS_PRICES.egressTiers[0].perGiB)} per GiB; Akash’s standard price list has no charge for it`,
+  `Services with a lot of traffic. AWS charges ${formatUsd(CLOUDS.aws.readBackTiers[0].perGiB)} per GiB; Akash’s standard price list has no charge for it`,
 ];
 
 const DOES_NOT_FIT = [
@@ -146,7 +145,7 @@ function Prices() {
         <div className="section-header">
           <h2 className="section-title">What you would pay each month</h2>
           <p className="section-subtitle">
-            AWS list prices for us-east-1, published {formatDay(AWS_PRICES_PUBLISHED)}. LEMNIS estimates use Akash
+            AWS list prices for us-east-1, published {formatDay(CLOUDS.aws.pricesPublished)}. LEMNIS estimates use Akash
             prices checked {formatDay(AKASH_PRICES_CHECKED_AT)} and include our {DEFAULT_MARKUP_PERCENT}% markup. They
             stay estimates until a provider bids.
           </p>

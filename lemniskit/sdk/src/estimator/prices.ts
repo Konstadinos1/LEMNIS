@@ -1,12 +1,11 @@
-import { FARGATE, type AwsInstance, cheapestAwsFit, findAwsInstance, unknownInstanceMessage } from '../pricing/aws-instances.js';
 import {
   AKASH_DEFAULT_RATES,
   AKASH_SAFETY_FACTOR,
-  AWS_FARGATE_FREE_DISK_GIB,
-  AWS_PRICES,
   GPU_CATALOG,
   HOURS_PER_MONTH,
 } from '../pricing/catalog.js';
+import { CLOUDS, type CloudServer, type ContainerService, type TrafficTier } from '../pricing/clouds.js';
+import { cheapestFit, findServer, isContainerService, unknownServerMessage } from '../pricing/servers.js';
 import { type ServiceManifest, parseSizeToMiB } from '../schema/manifest.js';
 
 export const MIB_PER_GIB = 1024;
@@ -42,54 +41,54 @@ export function akashMonthlyUsd(svc: ServiceManifest, gpuHourlyUsd?: number): nu
 
 /** What the customer pays AWS for one service, or would pay for the cheapest instance that fits. */
 export function awsBaseline(name: string, svc: ServiceManifest, size: Size): AwsBaseline {
-  const diskMonthlyUsd = size.storageGiB * AWS_PRICES.gp3GibMonth;
+  const diskMonthlyUsd = size.storageGiB * CLOUDS.aws.diskGiBMonthUsd;
   if (svc.gpu) return { ...awsGpuBaseline(svc.gpu), diskMonthlyUsd };
   if (!svc.today) {
-    return { ...awsInstanceBaseline(cheapestAwsFit(size.vcpu, size.memoryGiB), 'cheapest fit'), diskMonthlyUsd };
+    return { ...awsInstanceBaseline(cheapestFit('aws', size.vcpu, size.memoryGiB), 'cheapest fit'), diskMonthlyUsd };
   }
-  if (svc.today.aws.toLowerCase().trim() === FARGATE) return awsFargateBaseline(size);
-  const instance = findAwsInstance(svc.today.aws);
+  const { containerService } = CLOUDS.aws;
+  if (containerService && isContainerService('aws', svc.today.aws)) return containerBaseline(containerService, size);
+  const instance = findServer('aws', svc.today.aws);
   // Substituting a guess would misstate the customer's real bill.
-  if (!instance) throw new Error(`service "${name}": ${unknownInstanceMessage(svc.today.aws)}`);
+  if (!instance) throw new Error(`service "${name}": ${unknownServerMessage('aws', svc.today.aws)}`);
   return { ...awsInstanceBaseline(instance, 'runs today'), diskMonthlyUsd };
 }
 
-function awsInstanceBaseline(instance: AwsInstance, reason: string): Omit<AwsBaseline, 'diskMonthlyUsd'> {
+function awsInstanceBaseline(instance: CloudServer, reason: string): Omit<AwsBaseline, 'diskMonthlyUsd'> {
   return {
     label: `${instance.id} (${reason})`,
     hourlyUsd: instance.hourlyUsd,
-    threeYearHourlyUsd: instance.threeYearHourlyUsd,
+    threeYearHourlyUsd: instance.threeYearHourlyUsd ?? 0,
   };
 }
 
 function awsGpuBaseline({ model, count }: NonNullable<ServiceManifest['gpu']>): Omit<AwsBaseline, 'diskMonthlyUsd'> {
-  const gpu = GPU_CATALOG[model];
-  const sharesMachine = count < gpu.awsGpusPerMachine;
+  const machine = CLOUDS.aws.gpus[model];
+  const sharesMachine = count < machine.gpus;
   return {
-    label: `${count}x ${gpu.displayName} (${sharesMachine ? 'share of ' : ''}${gpu.awsInstance})`,
-    hourlyUsd: gpu.awsHourlyUsd * count,
-    threeYearHourlyUsd: gpu.awsThreeYearHourlyUsd * count,
+    label: `${count}x ${GPU_CATALOG[model].displayName} (${sharesMachine ? 'share of ' : ''}${machine.server})`,
+    hourlyUsd: machine.hourlyUsd * count,
+    threeYearHourlyUsd: (machine.threeYearHourlyUsd ?? 0) * count,
   };
 }
 
-function awsFargateBaseline({ vcpu, memoryGiB, storageGiB }: Size): AwsBaseline {
-  const { fargate } = AWS_PRICES;
-  const billedDiskGiB = Math.max(0, storageGiB - AWS_FARGATE_FREE_DISK_GIB);
+function containerBaseline(service: ContainerService, { vcpu, memoryGiB, storageGiB }: Size): AwsBaseline {
+  const billedDiskGiB = Math.max(0, storageGiB - service.freeDiskGiB);
   return {
-    label: 'AWS Fargate (runs today)',
-    hourlyUsd: vcpu * fargate.vcpuHourly + memoryGiB * fargate.gibHourly,
-    threeYearHourlyUsd: vcpu * fargate.threeYearVcpuHourly + memoryGiB * fargate.threeYearGibHourly,
-    diskMonthlyUsd: billedDiskGiB * fargate.storageGibHourly * HOURS_PER_MONTH,
+    label: `${service.name} (runs today)`,
+    hourlyUsd: vcpu * service.vcpuHourlyUsd + memoryGiB * service.gibHourlyUsd,
+    threeYearHourlyUsd: vcpu * service.threeYearVcpuHourlyUsd + memoryGiB * service.threeYearGibHourlyUsd,
+    diskMonthlyUsd: billedDiskGiB * service.diskGiBHourlyUsd * HOURS_PER_MONTH,
   };
 }
 
-/** AWS internet traffic at its volume tiers. */
-export function awsEgressUsd(billableGiB: number): number {
+/** Traffic at a cloud's volume prices. */
+export function trafficUsd(tiers: readonly TrafficTier[], gib: number): number {
   let usd = 0;
   let tierStart = 0;
-  for (const { upToGiB, perGiB } of AWS_PRICES.egressTiers) {
+  for (const { upToGiB, perGiB } of tiers) {
     const tierEnd = upToGiB ?? Number.POSITIVE_INFINITY;
-    usd += Math.max(0, Math.min(billableGiB, tierEnd) - tierStart) * perGiB;
+    usd += Math.max(0, Math.min(gib, tierEnd) - tierStart) * perGiB;
     tierStart = tierEnd;
   }
   return usd;

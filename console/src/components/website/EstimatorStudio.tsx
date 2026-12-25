@@ -7,12 +7,13 @@ import {
   createStarterManifestYaml,
   estimateProjectSavings,
   generateAkashSdl,
+  isKnownServer,
   parseLemnisYaml,
 } from '@lemnis/sdk';
 import { formatDay } from '../../runtime/format';
 import { ManifestEditor } from '../shared/ManifestEditor';
 import { AkashFile } from './AkashFile';
-import { AwsServerField, isKnownServer } from './AwsServerField';
+import { AwsServerField } from './AwsServerField';
 import { DownloadButton } from './DownloadButton';
 import { EstimateTable } from './EstimateTable';
 import { SavingsSummary } from './SavingsSummary';
@@ -114,7 +115,7 @@ function ServerPicker({ current, onPick }: { current?: string; onPick: (yaml: st
       }}
     >
       <AwsServerField value={server} onChange={setServer} />
-      <button type="submit" className="btn btn-secondary" disabled={!isKnownServer(server)}>
+      <button type="submit" className="btn btn-secondary" disabled={!isKnownServer('aws', server)}>
         Start from this server
       </button>
     </form>

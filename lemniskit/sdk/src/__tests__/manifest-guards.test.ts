@@ -121,7 +121,7 @@ services:
     const { manifest } = parseLemnisYaml(manifestWith('    today:\n      aws: t3a.large\n'));
     manifest.services.web.today = { aws: 'm9z.mega' };
     expect(() => estimateProjectSavings(manifest, 20)).toThrow(
-      /service "web": unknown AWS instance "m9z\.mega"/,
+      /service "web": unknown AWS server "m9z\.mega"/,
     );
   });
 
@@ -136,7 +136,7 @@ services:
 describe('@lemnis/sdk — today.aws checked at parse time', () => {
   it('validate (parse) rejects an unknown today.aws with its path and a way forward', () => {
     expect(() => parseLemnisYaml(manifestWith('    today:\n      aws: m5d.large\n'))).toThrow(
-      /services\.web\.today\.aws: unknown AWS instance "m5d\.large".*Did you mean m5\.large.*Remove today\.aws to compare against the cheapest instance that fits/,
+      /services\.web\.today\.aws: unknown AWS server "m5d\.large".*Did you mean m5\.large.*Remove today\.aws to compare against the cheapest server that fits/,
     );
   });
 

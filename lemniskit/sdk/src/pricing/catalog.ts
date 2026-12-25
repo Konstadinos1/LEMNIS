@@ -1,23 +1,14 @@
 /**
- * Prices used by the estimator.
- *
- * AWS prices are generated from Amazon's official price list; refresh them with
- * `npm run prices:refresh -w @lemnis/sdk`. Akash publishes no such list, so its
- * prices are checked by hand and each one names its source.
+ * The LEMNIS side of the comparison: what Akash and the Internet Computer cost.
+ * Neither publishes a price list a script could read, so these are checked by hand
+ * and each one names its source. The clouds are in clouds.ts.
  */
-import { AWS_PRICES } from './aws-prices.generated.js';
-
-export { AWS_PRICES, AWS_PRICES_PUBLISHED } from './aws-prices.generated.js';
-
 export const AKASH_PRICES_CHECKED_AT = '2026-12-24';
 export const HOURS_PER_MONTH = 730;
 export const MICRO_USD_PER_USD = 1_000_000;
 export const DEFAULT_MARKUP_PERCENT = 20;
 export const MAX_MARKUP_PERCENT = 25;
 export const TARGET_SAVINGS_RATIO = 0.5;
-
-export const AWS_EGRESS_FREE_GIB_MONTH = 100;
-export const AWS_FARGATE_FREE_DISK_GIB = 20;
 
 /**
  * Default prices in Akash's provider software, USD per month. Traffic has no price there.
@@ -37,11 +28,6 @@ export type GpuModel = (typeof GPU_MODELS)[number];
 
 export interface GpuPrice {
   readonly displayName: string;
-  /** The smallest machine AWS rents this GPU in, and how many it holds. */
-  readonly awsInstance: string;
-  readonly awsGpusPerMachine: number;
-  readonly awsHourlyUsd: number;
-  readonly awsThreeYearHourlyUsd: number;
   /** Average and range of recent Akash offers, per GPU. */
   readonly akashHourlyUsd: { readonly low: number; readonly typical: number; readonly high: number };
   readonly akashSources: readonly string[];
@@ -49,19 +35,8 @@ export interface GpuPrice {
   readonly sdlMemory?: string;
 }
 
-function awsGpuPrice(model: GpuModel) {
-  const machine = AWS_PRICES.gpus[model];
-  return {
-    awsInstance: machine.instance,
-    awsGpusPerMachine: machine.gpus,
-    awsHourlyUsd: machine.machineHourly / machine.gpus,
-    awsThreeYearHourlyUsd: machine.threeYearMachineHourly / machine.gpus,
-  };
-}
-
 export const GPU_CATALOG: Readonly<Record<GpuModel, GpuPrice>> = {
   h100: {
-    ...awsGpuPrice('h100'),
     displayName: 'H100',
     akashHourlyUsd: { low: 2.55, typical: 2.73, high: 3.16 },
     akashSources: [
@@ -70,7 +45,6 @@ export const GPU_CATALOG: Readonly<Record<GpuModel, GpuPrice>> = {
     ],
   },
   a100: {
-    ...awsGpuPrice('a100'),
     displayName: 'A100 80GB',
     akashHourlyUsd: { low: 1.07, typical: 1.49, high: 1.49 },
     akashSources: [

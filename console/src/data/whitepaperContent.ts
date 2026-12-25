@@ -2,7 +2,7 @@ import {
   AKASH_DEFAULT_RATES,
   AKASH_PRICES_CHECKED_AT,
   AKASH_SAFETY_FACTOR,
-  AWS_PRICES_PUBLISHED,
+  CLOUDS,
   DEFAULT_MARKUP_PERCENT,
   FILE_STORAGE_COMPARISON,
   GPU_CATALOG,
@@ -92,7 +92,7 @@ export const WHITEPAPER_SECTIONS: readonly WhitepaperSection[] = [
   {
     id: 'prices',
     title: 'Prices',
-    summary: `AWS list prices for us-east-1, published ${formatDay(AWS_PRICES_PUBLISHED)}. Akash prices checked ${formatDay(AKASH_PRICES_CHECKED_AT)}.`,
+    summary: `AWS list prices for us-east-1, published ${formatDay(CLOUDS.aws.pricesPublished)}. Akash prices checked ${formatDay(AKASH_PRICES_CHECKED_AT)}.`,
     paragraphs: [
       `LEMNIS adds ${DEFAULT_MARKUP_PERCENT}% to the provider's price, and the billing program allows ${MAX_MARKUP_PERCENT}% at most. All prices below include it.`,
       `Akash prices are estimates until a provider bids. Processor, memory and disk use the defaults in Akash's provider software (${formatUsd(AKASH_DEFAULT_RATES.vcpuMonthUsd)} per vCPU and ${formatUsd(AKASH_DEFAULT_RATES.memoryGiBMonthUsd)} per GiB of memory a month) times ${AKASH_SAFETY_FACTOR} to be careful. H100 offers ranged from ${formatUsd(H100_BIDS.low)} to ${formatUsd(H100_BIDS.high)} an hour; we use ${formatUsd(H100_BIDS.typical)}.`,

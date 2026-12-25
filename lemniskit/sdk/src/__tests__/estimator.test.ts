@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AWS_INSTANCES,
+  CLOUDS,
   GPU_CATALOG,
   type LemnisManifest,
   type ProjectSavingsEstimate,
@@ -23,17 +23,6 @@ services:
 const estimate = (service: string, markup = 20): ProjectSavingsEstimate =>
   estimateProjectSavings(manifestFor(service), markup);
 
-describe('AWS prices', () => {
-  it('come from the official list, with a cheaper 3-year rate for every instance', () => {
-    expect(AWS_INSTANCES.length).toBeGreaterThan(300);
-    expect(AWS_INSTANCES.find((i) => i.id === 'm7i.large')).toMatchObject({ vcpu: 2, memoryGiB: 8, hourlyUsd: 0.1008 });
-    for (const inst of AWS_INSTANCES) {
-      expect(inst.hourlyUsd, inst.id).toBeGreaterThan(0);
-      expect(inst.threeYearHourlyUsd, inst.id).toBeLessThan(inst.hourlyUsd);
-    }
-  });
-});
-
 describe('AWS baseline', () => {
   it('is the instance the customer runs today, when they name it', () => {
     const [app] = estimate('cpu: 2, memory: 8Gi, storage: 20Gi, today: { aws: m7i.large }').services;
@@ -51,7 +40,7 @@ describe('AWS baseline', () => {
     'for %s vCPU and %s never matches a burstable or ARM instance on its own',
     (cpu, memory) => {
       const id = estimate(`cpu: ${cpu}, memory: ${memory}`).services[0].awsBaselineLabel.split(' ')[0];
-      expect(AWS_INSTANCES.find((i) => i.id === id)).toMatchObject({ burstable: false, arm: false });
+      expect(CLOUDS.aws.servers.find((i) => i.id === id)).toMatchObject({ burstable: false, arm: false });
     },
   );
 

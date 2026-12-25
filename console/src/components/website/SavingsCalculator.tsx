@@ -4,10 +4,11 @@ import {
   type ProjectSavingsEstimate,
   createStarterManifestYaml,
   estimateProjectSavings,
+  isKnownServer,
   parseLemnisYaml,
 } from '@lemnis/sdk';
 import { formatDay } from '../../runtime/format';
-import { AwsServerField, isKnownServer } from './AwsServerField';
+import { AwsServerField } from './AwsServerField';
 import { SavingsSummary } from './SavingsSummary';
 
 const AMOUNTS = [
@@ -34,7 +35,7 @@ export function SavingsCalculator({ onOpenEstimate }: { onOpenEstimate: (yaml: s
   function change(name: keyof Fields, value: string) {
     const next = { ...fields, [name]: value };
     setFields(next);
-    if (isKnownServer(next.awsInstance) && mistakeIn(next) === null) setAnswer(calculate(next));
+    if (isKnownServer('aws', next.awsInstance) && mistakeIn(next) === null) setAnswer(calculate(next));
   }
 
   return (
