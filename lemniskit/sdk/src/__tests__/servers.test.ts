@@ -5,6 +5,7 @@ import {
   type CloudId,
   cheapestFit,
   closestServers,
+  cloudOf,
   completionsOf,
   findServer,
   isKnownServer,
@@ -134,5 +135,18 @@ describe('traffic prices', () => {
         expect(tiers.map((tier) => tier.perGiB)).toEqual(tiers.map((tier) => tier.perGiB).sort((a, b) => b - a));
       }
     }
+  });
+});
+
+describe('cloudOf', () => {
+  it.each([
+    ['m7i.large', 'aws'],
+    ['fargate', 'aws'],
+    ['Standard D2as v5', 'azure'],
+    ['E2-STANDARD-2', 'google'],
+    ['i3.large', undefined],
+    ['', undefined],
+  ])('%s belongs to %s', (name, cloud) => {
+    expect(cloudOf(name)).toBe(cloud);
   });
 });

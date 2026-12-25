@@ -1,27 +1,22 @@
 import { ArrowRight, Check } from 'lucide-react';
 import {
-  AKASH_PRICES_CHECKED_AT,
   CLOUDS,
   DEFAULT_MARKUP_PERCENT,
   FILE_STORAGE_COMPARISON,
   MAX_MARKUP_PERCENT,
-  type ReferenceWorkloadId,
   USD_PER_TRILLION_CYCLES,
+  fargateEstimate,
   formatUsd,
-  referenceEstimates,
 } from '@lemnis/sdk';
+import { AKASH_CHECKED, BELOW_PROMISE, CHEAPER_WITH_CONTRACT, PRICE_LISTS, savedOn } from '../../data/savings';
 import { hrefOf } from '../../routes';
-import { formatDay } from '../../runtime/format';
 import { PointsCard } from '../shared/PointsCard';
 import { ReferencePriceTable } from './ReferencePriceTable';
 import { SavingsCalculator } from './SavingsCalculator';
 
-const savedOn = (id: ReferenceWorkloadId): number =>
-  referenceEstimates().find((row) => row.id === id)?.clouds.aws.savedPercent ?? 0;
-
 const HEADLINE_FACTS = [
-  { value: `${savedOn('web-api')}%`, label: 'estimated saving on a small web API, against the cheapest AWS server that fits' },
-  { value: `${savedOn('h100')}%`, label: 'estimated saving on one NVIDIA H100 GPU' },
+  { value: savedOn('web-api'), label: 'estimated saving on a small web API, against the cheapest server that fits on AWS, Azure or Google Cloud' },
+  { value: savedOn('h100'), label: 'estimated saving on one NVIDIA H100 GPU' },
   { value: `${DEFAULT_MARKUP_PERCENT}%`, label: `added to the provider's price for LEMNIS. The code allows ${MAX_MARKUP_PERCENT}% at most` },
 ];
 
@@ -40,14 +35,17 @@ const STEPS = [
   },
 ];
 
+/** What the first GiB after the free amount costs at each cloud. */
+const TRAFFIC_PRICES = Object.values(CLOUDS).map(({ internetTiers }) => internetTiers.find(({ perGiB }) => perGiB > 0)?.perGiB ?? 0);
+
 const FITS = [
   'Web APIs, websites and background workers that run in Docker',
   'AI inference on NVIDIA H100 and A100 GPUs',
-  `Services with a lot of traffic. AWS charges ${formatUsd(CLOUDS.aws.readBackTiers[0].perGiB)} per GiB; Akash’s standard price list has no charge for it`,
+  `Services with a lot of traffic. The big clouds charge ${formatUsd(Math.min(...TRAFFIC_PRICES))} to ${formatUsd(Math.max(...TRAFFIC_PRICES))} per GiB; Akash’s standard price list has no charge for it`,
 ];
 
 const DOES_NOT_FIT = [
-  'Databases and file storage. Leave them where they are; the estimate counts what AWS charges to read from them',
+  'Databases and file storage. Leave them where they are; the estimate counts what your cloud charges to read from them',
   'Passwords and keys in settings. A provider can read what runs on its machines, so keep them in a secrets manager',
   'Work that needs a compliance contract, such as HIPAA. LEMNIS does not offer one',
 ];
@@ -76,11 +74,13 @@ function Hero({ onOpenEstimate }: { onOpenEstimate: (yaml: string) => void }) {
   return (
     <section className="hero">
       <div className="container hero-grid">
-        <div>
-          <h1 className="hero-title">Move your containers. Cut your AWS bill in half.</h1>
+        <div className="hero-text">
+          <h1 className="hero-title">
+            <span>Move your containers.</span> <span>Cut your cloud bill in half.</span>
+          </h1>
           <p className="hero-lead">
             LEMNIS runs the Docker images you already have on Akash, a marketplace where data centers bid for your work.
-            Your price limit is half of what AWS charges. If nobody bids below it, nothing runs.
+            Your price limit is half of what your cloud charges. If nobody bids below it, nothing runs.
           </p>
           <p className="status-note">
             <strong>In development.</strong> The estimator and the demo console work today. Real deployments are not open
@@ -138,39 +138,50 @@ function HowItWorks() {
 }
 
 function Prices() {
-  const { gib, s3MonthlyUsd, icpMonthlyUsd } = FILE_STORAGE_COMPARISON;
+  const fargate = fargateEstimate();
   return (
     <section className="section">
       <div className="container stack-md">
         <div className="section-header">
           <h2 className="section-title">What you would pay each month</h2>
           <p className="section-subtitle">
-            AWS list prices for us-east-1, published {formatDay(CLOUDS.aws.pricesPublished)}. LEMNIS estimates use Akash
-            prices checked {formatDay(AKASH_PRICES_CHECKED_AT)} and include our {DEFAULT_MARKUP_PERCENT}% markup. They
-            stay estimates until a provider bids.
+            List prices without a contract: {PRICE_LISTS}. LEMNIS estimates use Akash prices checked {AKASH_CHECKED} and
+            include our {DEFAULT_MARKUP_PERCENT}% markup. They stay estimates until a provider bids.
           </p>
         </div>
         <div className="sheet">
           <ReferencePriceTable caption="What you would pay each month" />
         </div>
-        <div className="callout callout-amber">
-          <div>
-            <h3>When AWS is the better choice</h3>
-            <ul>
-              <li>You can commit to an H100 for three years: AWS is then cheaper than LEMNIS.</li>
-              <li>
-                You run an A100: at typical prices it saves {savedOn('a100')}%. That is below our promise, so LEMNIS only
-                runs it if a provider bids lower or you accept a smaller saving.
-              </li>
-              <li>
-                You store files: {gib} GiB costs {formatUsd(s3MonthlyUsd)} on Amazon S3 and about{' '}
-                {formatUsd(icpMonthlyUsd)} on the Internet Computer. LEMNIS does not sell file storage.
-              </li>
-            </ul>
-          </div>
-        </div>
+        <p className="section-subtitle">
+          Containers on AWS Fargate cost more than servers: a worker with {fargate.size} is {formatUsd(fargate.monthlyUsd)}{' '}
+          a month there and about {formatUsd(fargate.lemnisMonthlyUsd)} with LEMNIS, {fargate.savedPercent}% less. Azure
+          Container Apps and Google Cloud Run are not compared yet.
+        </p>
+        <WhenToStay />
       </div>
     </section>
+  );
+}
+
+function WhenToStay() {
+  const { gib, s3MonthlyUsd, icpMonthlyUsd } = FILE_STORAGE_COMPARISON;
+  return (
+    <div className="callout callout-amber">
+      <div>
+        <h3>When your cloud is the better choice</h3>
+        <ul>
+          <li>You can sign up for three years. {CHEAPER_WITH_CONTRACT}.</li>
+          <li>
+            LEMNIS would save you less than half: {BELOW_PROMISE}. It then runs only if a provider bids lower or you accept
+            a smaller saving.
+          </li>
+          <li>
+            You store files: {gib} GiB costs {formatUsd(s3MonthlyUsd)} on Amazon S3 and about {formatUsd(icpMonthlyUsd)} on
+            the Internet Computer. LEMNIS does not sell file storage.
+          </li>
+        </ul>
+      </div>
+    </div>
   );
 }
 

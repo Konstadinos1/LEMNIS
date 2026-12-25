@@ -20,6 +20,11 @@ export function isKnownServer(cloud: CloudId, name: string): boolean {
   return isContainerService(cloud, name) || findServer(cloud, name) !== undefined;
 }
 
+/** Which cloud a server or service belongs to, if LEMNIS has a price for it. */
+export function cloudOf(name: string): CloudId | undefined {
+  return CLOUD_IDS.find((cloud) => isKnownServer(cloud, name));
+}
+
 export function serverNames(cloud: CloudId): string[] {
   const { containerService, servers } = CLOUDS[cloud];
   return [...(containerService ? [containerService.id] : []), ...servers.map(({ id }) => id)];
@@ -55,7 +60,7 @@ function fewestTypos(wanted: string, names: string[]): string[] {
 
 export function unknownServerMessage(cloud: CloudId, name: string): string {
   const { name: cloudName, families } = CLOUDS[cloud];
-  const owner = CLOUD_IDS.find((id) => isKnownServer(id, name));
+  const owner = cloudOf(name);
   if (owner && owner !== cloud) {
     const kind = isContainerService(owner, name) ? 'service' : 'server';
     return `"${name.trim()}" is ${withArticle(CLOUDS[owner].name)} ${kind}, not ${withArticle(cloudName)} server`;

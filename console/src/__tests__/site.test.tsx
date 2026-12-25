@@ -56,17 +56,31 @@ describe('what the site claims', () => {
     expect(screen.getByRole('heading', { name: /not on sale yet/i })).toBeInTheDocument();
   });
 
+  it('says "cloud bill" on the page, in the tab and in search results, and names all three clouds', () => {
+    open('');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Move your containers. Cut your cloud bill in half.');
+    const page = parse(indexHtml);
+    expect(page.title).toBe('LEMNIS: move your containers, cut your cloud bill in half');
+    expect(document.title).toBe(page.title);
+    expect(page.querySelector('meta[name=description]')?.getAttribute('content')).toContain('AWS, Azure or Google Cloud');
+  });
+
   it("shows the estimator's own numbers in the price tables", () => {
-    const expected = sdk.referenceEstimates().map((row) => [
-      expect.stringContaining(row.label),
-      sdk.formatUsd(row.clouds.aws.monthlyUsd),
-      sdk.formatUsd(row.clouds.aws.threeYearMonthlyUsd!),
-      sdk.formatUsd(row.lemnisMonthlyUsd),
-      `${row.clouds.aws.savedPercent}%`,
+    const expected = sdk.referenceEstimates().map(({ label, size, clouds, lemnisMonthlyUsd }) => [
+      `${label} ${size}`,
+      ...sdk.CLOUD_IDS.map((id) => {
+        const { monthlyUsd, threeYearMonthlyUsd } = clouds[id];
+        const plan = threeYearMonthlyUsd === null ? '3-year price unknown' : `3-year plan ${sdk.formatUsd(threeYearMonthlyUsd)}`;
+        return `${sdk.formatUsd(monthlyUsd)} ${plan}`;
+      }),
+      expect.stringMatching(`^\\${sdk.formatUsd(lemnisMonthlyUsd)} saves \\d\\d% to \\d\\d%$`),
     ]);
     const { unmount } = open('');
     const landing = screen.getByRole('table', { name: /What you would pay/i });
-    expect(within(landing).getAllByRole('row').slice(1).map(cellsOf)).toEqual(expected);
+    const [header, ...rows] = within(landing).getAllByRole('row').map(cellsOf);
+    expect(header).toEqual(['Workload', 'AWS', 'Azure', 'Google Cloud', 'LEMNIS, estimated']);
+    expect(rows).toEqual(expected);
+    expect(rows[0].at(-1)).toBe('$24.00 saves 52% to 62%');
     unmount();
 
     open('whitepaper');
@@ -74,14 +88,21 @@ describe('what the site claims', () => {
     expect(within(whitepaper).getAllByRole('row').slice(1).map(cellsOf)).toEqual(expected);
   });
 
-  it('says when to stay on AWS and when to move only while the prices agree', () => {
-    const [webApi, h100, a100] = (['web-api', 'h100', 'a100'] as const).map(
-      (id) => sdk.referenceEstimates().find((row) => row.id === id)!,
-    );
-    expect(webApi.clouds.aws.savedPercent, 'the headline: half').toBeGreaterThanOrEqual(50);
-    expect(h100.clouds.aws.savedPercent, 'the headline: half').toBeGreaterThanOrEqual(50);
-    expect(h100.clouds.aws.threeYearMonthlyUsd, 'AWS wins on a 3-year H100').toBeLessThan(h100.lemnisMonthlyUsd);
-    expect(a100.clouds.aws.savedPercent, 'an A100 is below the promise').toBeLessThan(50);
+  it('claims half only for work that saves half on all three clouds', () => {
+    for (const id of ['web-api', 'web-api-traffic', 'h100']) {
+      const row = sdk.referenceEstimates().find((candidate) => candidate.id === id)!;
+      for (const cloud of sdk.CLOUD_IDS) expect(row.clouds[cloud].savedPercent, `${id} on ${cloud}`).toBeGreaterThanOrEqual(50);
+    }
+  });
+
+  it.each(['', 'whitepaper'])('says on page "%s" when to stay where you are', (route) => {
+    const text = open(route).container.textContent!;
+    // Three years on AWS beat LEMNIS for these, and on Google Cloud for those.
+    expect(text).toContain('AWS is then cheaper for a service with a lot of memory, an H100 or an A100');
+    expect(text).toMatch(/Google Cloud for a small web API or a service with a lot of memory/);
+    // Without a contract LEMNIS still wins here, but by less than it promises.
+    expect(text).toMatch(/an A100 on AWS \(44%\)/);
+    expect(text).toMatch(/a service with a lot of memory on Google Cloud \(41%\)/);
     expect(sdk.FILE_STORAGE_COMPARISON.s3MonthlyUsd, 'files belong on S3').toBeLessThan(sdk.FILE_STORAGE_COMPARISON.icpMonthlyUsd);
   });
 
@@ -100,38 +121,95 @@ describe('what the site claims', () => {
   });
 });
 
-describe('savings calculator', () => {
-  const instance = () => screen.getByLabelText(/AWS server/i);
-  const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+const pickCloud = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+const server = () => screen.getByLabelText<HTMLInputElement>(/Server you run today/i);
+const result = () => screen.getByRole('region', { name: /Estimated saving/i });
 
-  it('answers for the server the visitor runs today', () => {
+describe('savings calculator', () => {
+  it.each([
+    ['AWS', 'c7i.2xlarge', { cloud: 'aws', server: 'c7i.2xlarge' }],
+    ['Azure', 'Standard D4as v5', { cloud: 'azure', server: 'D4as_v5' }],
+    ['Google Cloud', 'N2-STANDARD-4', { cloud: 'google', server: 'n2-standard-4' }],
+  ] as const)('answers for the server the visitor runs on %s today', (name, typed, starter) => {
     open('');
-    const { estimate } = estimateFor({ server: 'c7i.2xlarge', storageGiB: 100, egressGiB: 2_000, readBackGiB: 0 });
-    type(instance(), 'c7i.2xlarge');
+    const { estimate } = estimateFor({ ...starter, storageGiB: 100, egressGiB: 2_000, readBackGiB: 0 });
+    pickCloud(name);
+    type(server(), typed);
     type(screen.getByLabelText(/Disk/i), '100');
     type(screen.getByLabelText(/Traffic to the internet/i), '2000');
-    type(screen.getByLabelText(/Data read from AWS/i), '0');
-    const result = screen.getByRole('region', { name: /Estimated saving/i });
-    expect(result).toHaveTextContent(sdk.formatUsd(estimate.totalCloudMonthlyUsd));
-    expect(result).toHaveTextContent(sdk.formatUsd(estimate.totalCloudThreeYearMonthlyUsd!));
-    expect(result).toHaveTextContent(sdk.formatUsd(estimate.totalLemnisMonthlyUsd));
-    expect(result).toHaveTextContent(`${estimate.totalSavedPercent}%`);
+    type(screen.getByLabelText(new RegExp(`Data read from ${name}`)), '0');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(result()).toHaveTextContent(`${name}, ${sdk.CLOUDS[starter.cloud].listPrice}${sdk.formatUsd(estimate.totalCloudMonthlyUsd)}`);
+    expect(result()).toHaveTextContent(sdk.formatUsd(estimate.totalLemnisMonthlyUsd));
+    expect(result()).toHaveTextContent(`${estimate.totalSavedPercent}%`);
+    const threeYears = estimate.totalCloudThreeYearMonthlyUsd;
+    if (threeYears !== null) expect(result()).toHaveTextContent(`${name}, 3-year plan${sdk.formatUsd(threeYears)}`);
+  });
+
+  it('keeps disk and traffic when the cloud changes, and remembers the server typed for each', () => {
+    open('');
+    type(screen.getByLabelText(/Disk/i), '250');
+    type(server(), 'r7i.xlarge');
+    pickCloud('Azure');
+    expect(server()).toHaveValue(sdk.CLOUDS.azure.typicalServer);
+    type(server(), 'E4as_v5');
+    pickCloud('AWS');
+    expect(server()).toHaveValue('r7i.xlarge');
+    pickCloud('Azure');
+    expect(server()).toHaveValue('E4as_v5');
+    expect(screen.getByLabelText(/Disk/i)).toHaveValue(250);
+  });
+
+  it('says whose server it is when the name belongs to another cloud', () => {
+    open('');
+    pickCloud('Azure');
+    type(server(), 'm7i.large');
+    expect(screen.getByRole('alert')).toHaveTextContent('m7i.large is an AWS server. Choose AWS above, or type an Azure server.');
+    type(server(), 'fargate');
+    expect(screen.getByRole('alert')).toHaveTextContent('fargate is an AWS service. Choose AWS above, or type an Azure server.');
+  });
+
+  it('takes a server along to the cloud it belongs to', () => {
+    open('');
+    pickCloud('Azure');
+    type(server(), 'c7g.xlarge');
+    pickCloud('AWS');
+    expect(server()).toHaveValue('c7g.xlarge');
+    expect(screen.queryByRole('alert')).toBeNull();
+    pickCloud('Azure');
+    expect(server()).toHaveValue(sdk.CLOUDS.azure.typicalServer);
+  });
+
+  it('shows no bar and no invented number for a server without a 3-year price', () => {
+    open('');
+    expect(within(result()).getAllByRole('term')).toHaveLength(3);
+    pickCloud('Google Cloud');
+    type(server(), 'f1-micro');
+    expect(within(result()).getAllByRole('term')).toHaveLength(2);
+    expect(result()).toHaveTextContent(/We have no 3-year price for this server/i);
+    expect(result()).not.toHaveTextContent(/NaN|null|\$0\.00/);
   });
 
   it('keeps the last answer and suggests a close match for a server it has no price for', () => {
     open('');
-    const before = screen.getByRole('region', { name: /Estimated saving/i }).textContent;
-    type(instance(), 'm5d.large');
+    const before = result().textContent;
+    type(server(), 'm5d.large');
     expect(screen.getByRole('alert')).toHaveTextContent(/no price for "m5d\.large".*m5\.large/i);
-    expect(instance()).toBeInvalid();
-    expect(screen.getByRole('region', { name: /Estimated saving/i }).textContent).toBe(before);
+    expect(server()).toBeInvalid();
+    expect(result().textContent).toBe(before);
   });
 
-  it('does not call a half-typed name wrong', () => {
+  it.each([
+    ['AWS', 'm7i', /for example m7i\.large/i],
+    ['Azure', 'Standard_D', /for example D2as_v5/i],
+    ['Google Cloud', '', /for example e2-standard-2/i],
+  ])('does not call a half-typed %s name wrong: "%s"', (name, typed, hint) => {
     open('');
-    type(instance(), 'm7i');
+    pickCloud(name);
+    type(server(), typed);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText(/for example m7i\.large/i)).toBeInTheDocument();
+    expect(screen.getByText(hint)).toBeInTheDocument();
   });
 
   it.each(['-5', '', '1e30'])('explains a disk size it cannot use: %j', (value) => {
@@ -142,29 +220,38 @@ describe('savings calculator', () => {
 
   it('never shows a saving that the price limit would refuse without saying so', () => {
     open('');
-    type(instance(), 't3.nano');
+    type(server(), 't3.nano');
     expect(screen.getByText(/server alone is cheaper on AWS; the saving comes from its traffic/i)).toBeInTheDocument();
-    type(instance(), 't3.medium');
+    type(server(), 't3.medium');
     expect(screen.getByText(/server alone saves less than half/i)).toBeInTheDocument();
-    type(instance(), 'm7i.large');
+    type(server(), 'm7i.large');
     expect(screen.queryByText(/server alone/i)).toBeNull();
   });
 
-  it('says when AWS would be cheaper', () => {
+  it.each([
+    ['AWS', 't3.nano'],
+    ['Azure', 'B1ls'],
+    ['Google Cloud', 'e2-micro'],
+  ])('says when %s would be cheaper', (name, small) => {
     open('');
+    pickCloud(name);
     type(screen.getByLabelText(/Traffic to the internet/i), '0');
-    type(screen.getByLabelText(/Data read from AWS/i), '0');
-    type(instance(), 't3.nano');
-    expect(screen.getByRole('region', { name: /Estimated saving/i })).toHaveTextContent(/AWS would be cheaper, by about \$/);
+    type(screen.getByLabelText(/Data read from/i), '0');
+    type(server(), small);
+    expect(result()).toHaveTextContent(new RegExp(`${name} would be cheaper, by about \\$`));
   });
 
-  it('opens the full estimate with the same server', async () => {
+  it('opens the full estimate with the same cloud and server', async () => {
     open('');
-    type(instance(), 'r7i.xlarge');
+    pickCloud('Azure');
+    type(server(), 'E4as_v5');
     fireEvent.click(screen.getByRole('button', { name: /See the full estimate/i }));
     const editor = await screen.findByLabelText<HTMLTextAreaElement>(/lemnis\.yaml/i);
-    expect(sdk.parseLemnisYaml(editor.value).manifest.services.api).toMatchObject({ cpu: 4, memory: '32Gi', today: { aws: 'r7i.xlarge' } });
-    expect(screen.getByLabelText(/AWS server/i)).toHaveValue('r7i.xlarge');
+    expect(sdk.parseLemnisYaml(editor.value).manifest.services.api).toMatchObject({ cpu: 4, memory: '32Gi', today: { azure: 'E4as_v5' } });
+    expect(screen.getByRole('radio', { name: 'Azure' })).toBeChecked();
+    expect(server()).toHaveValue('E4as_v5');
+    const headers = within(screen.getByRole('table', { name: /Estimate by service/i })).getAllByRole('columnheader');
+    expect(headers.map((header) => header.textContent)).toEqual(['Service', 'On Azure today', 'Azure / month', 'LEMNIS / month', 'Saved', 'Price limit']);
   });
 });
 
@@ -207,11 +294,38 @@ describe('estimator page', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it('starts the file from an AWS server', () => {
+  it.each([
+    ['AWS', 'fargate', 'aws: fargate'],
+    ['Google Cloud', 'e2-standard-4', 'google: e2-standard-4'],
+  ])('starts the file from a server on %s', (name, typed, expected) => {
     open('estimator');
-    fireEvent.change(screen.getByLabelText(/AWS server/i), { target: { value: 'fargate' } });
+    pickCloud(name);
+    type(server(), typed);
     fireEvent.click(screen.getByRole('button', { name: /Start from this server/i }));
-    expect(screen.getByLabelText<HTMLTextAreaElement>(/lemnis\.yaml/i).value).toContain('aws: fargate');
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/lemnis\.yaml/i).value).toContain(expected);
+  });
+
+  it('names the cloud in every row when a project runs on two', () => {
+    open('estimator');
+    edit(`project: two-clouds
+region: us-east
+services:
+  api: { image: "app:1", cpu: 2, memory: 8Gi, today: { azure: D2as_v5 }, usage: { egress: 1Ti } }
+  jobs: { image: "app:1", cpu: 2, memory: 8Gi, today: google, usage: { from_google: 100Gi } }
+`);
+    const table = screen.getByRole('table', { name: /Estimate by service/i });
+    const [header, ...rows] = within(table).getAllByRole('row').map(cellsOf);
+    expect(header.slice(1, 3)).toEqual(['Where it runs today', 'Cloud / month']);
+    expect(rows.map(([first, second]) => [first, second])).toEqual([
+      [expect.stringMatching(/^api/), 'Azure: D2as_v5 (runs today)'],
+      [expect.stringMatching(/^jobs/), expect.stringMatching(/^Google Cloud: .*\(cheapest fit\)$/)],
+      ['Traffic to the internet', 'Azure: 1,024 GiB'],
+      ['Data read from Google Cloud, still paid to Google Cloud', '100 GiB'],
+      ['Total', '–'],
+    ]);
+    const saving = screen.getByRole('region', { name: /Your saving/i });
+    expect(saving).toHaveTextContent('Azure and Google Cloud, pay as you go');
+    expect(saving).toHaveTextContent(/Azure prices were published .*Google Cloud prices were published/);
   });
 });
 

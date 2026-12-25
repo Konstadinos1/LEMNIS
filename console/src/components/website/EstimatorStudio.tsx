@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight } from 'lucide-react';
 import {
+  CLOUDS,
   DEFAULT_MARKUP_PERCENT,
   MAX_MARKUP_PERCENT,
   type ProjectSavingsEstimate,
@@ -12,9 +13,10 @@ import {
   runsOn,
 } from '@lemnis/sdk';
 import { formatDay } from '../../runtime/format';
+import { type ServerChoice, chosenServer, firstChoice } from '../../runtime/serverChoice';
 import { ManifestEditor } from '../shared/ManifestEditor';
 import { AkashFile } from './AkashFile';
-import { AwsServerField } from './AwsServerField';
+import { CloudServerField } from './CloudServerField';
 import { DownloadButton } from './DownloadButton';
 import { EstimateTable } from './EstimateTable';
 import { SavingsSummary } from './SavingsSummary';
@@ -29,16 +31,14 @@ interface Answer {
   estimate: ProjectSavingsEstimate;
   sdl: string;
   warnings: string[];
-  /** The AWS server the file already names. */
-  server?: string;
+  /** The cloud and server the file already names. */
+  choice: ServerChoice;
 }
 
 interface Outcome {
   answer: Answer | null;
   mistake?: string;
 }
-
-const TYPICAL_SERVER = 'm7i.large';
 
 export function EstimatorStudio({ yaml, onYamlChange, onTryInConsole }: EstimatorStudioProps) {
   const [markup, setMarkup] = useState(DEFAULT_MARKUP_PERCENT);
@@ -49,7 +49,7 @@ export function EstimatorStudio({ yaml, onYamlChange, onTryInConsole }: Estimato
     <main className="container page" tabIndex={-1}>
       <Intro />
       <div className="stack-lg">
-        <ServerPicker current={answer?.server} onPick={onYamlChange} />
+        <ServerPicker current={answer?.choice} onPick={onYamlChange} />
         <div className="grid-2 align-start">
           <section className="sheet sheet-pad stack-sm" aria-label="Your services">
             <ManifestEditor id="manifest-editor" yaml={yaml} onChange={onYamlChange} rows={22} mistake={mistake} />
@@ -86,8 +86,10 @@ function useOutcome(yaml: string, markup: number): Outcome {
 function calculate(yaml: string, markup: number): Outcome {
   try {
     const { manifest, warnings } = parseLemnisYaml(yaml);
-    const server = Object.values(manifest.services).map(runsOn).find((origin) => origin.server)?.server;
-    return { answer: { estimate: estimateProjectSavings(manifest, markup), sdl: generateAkashSdl(manifest, markup), warnings, server } };
+    const origins = Object.values(manifest.services).map(runsOn);
+    const { cloud, server } = origins.find((origin) => origin.server) ?? origins[0];
+    const estimate = estimateProjectSavings(manifest, markup);
+    return { answer: { estimate, sdl: generateAkashSdl(manifest, markup), warnings, choice: firstChoice(cloud, server) } };
   } catch (error) {
     return { answer: null, mistake: error instanceof Error ? error.message : String(error) };
   }
@@ -105,18 +107,20 @@ function Intro() {
   );
 }
 
-function ServerPicker({ current, onPick }: { current?: string; onPick: (yaml: string) => void }) {
-  const [server, setServer] = useState(current ?? TYPICAL_SERVER);
+function ServerPicker({ current, onPick }: { current?: ServerChoice; onPick: (yaml: string) => void }) {
+  const [choice, setChoice] = useState(current ?? firstChoice());
+  const { cloud } = choice;
+  const server = chosenServer(choice);
   return (
     <form
       className="sheet sheet-pad server-picker"
       onSubmit={(event) => {
         event.preventDefault();
-        onPick(createStarterManifestYaml('my-app', { server }));
+        onPick(createStarterManifestYaml('my-app', { cloud, server }));
       }}
     >
-      <AwsServerField value={server} onChange={setServer} />
-      <button type="submit" className="btn btn-secondary" disabled={!isKnownServer('aws', server)}>
+      <CloudServerField choice={choice} onChange={setChoice} />
+      <button type="submit" className="btn btn-secondary" disabled={!isKnownServer(cloud, server)}>
         Start from this server
       </button>
     </form>
@@ -145,8 +149,8 @@ function Saving({ estimate, isOutdated, children }: SavingProps) {
           <li key={note}>{note}</li>
         ))}
         <li>
-          AWS prices were published {formatDay(clouds[0].pricesPublished)}. Akash prices were checked{' '}
-          {formatDay(akashPricesCheckedAt)}.
+          {clouds.map(({ cloud, pricesPublished }) => `${CLOUDS[cloud].name} prices were published ${formatDay(pricesPublished)}. `)}
+          Akash prices were checked {formatDay(akashPricesCheckedAt)}.
         </li>
       </ul>
     </>

@@ -11,7 +11,7 @@ import { MANIFEST_PRESETS } from './data/manifestPresets';
 import { type ConsoleTab, type SiteRoute, hrefOf, readLocation } from './routes';
 
 const PAGE_TITLES: Record<SiteRoute, string> = {
-  home: 'LEMNIS: move your containers, cut your AWS bill in half',
+  home: 'LEMNIS: move your containers, cut your cloud bill in half',
   estimator: 'Estimator · LEMNIS',
   architecture: 'How it is built · LEMNIS',
   whitepaper: 'Whitepaper · LEMNIS',

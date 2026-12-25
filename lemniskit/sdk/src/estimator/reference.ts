@@ -81,6 +81,13 @@ export function referenceEstimates(): ReferenceEstimate[] {
   });
 }
 
+/** "52% to 62%": the smallest and the largest saving across the clouds. */
+export function savedRange({ clouds }: ReferenceEstimate): string {
+  const percents = CLOUD_IDS.map((cloud) => clouds[cloud].savedPercent);
+  const [least, most] = [Math.min(...percents), Math.max(...percents)];
+  return least === most ? `${most}%` : `${least}% to ${most}%`;
+}
+
 export function fargateEstimate(): ReferenceBaseline & { label: string; size: string; lemnisMonthlyUsd: number } {
   const { label, size, service } = FARGATE_WORKER;
   const estimate = estimateOf(service);

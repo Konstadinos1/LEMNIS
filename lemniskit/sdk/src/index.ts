@@ -6,6 +6,6 @@ export * from './schema/starter.js';
 export * from './estimator/estimator.js';
 export * from './estimator/reference.js';
 export { savedPercent } from './estimator/prices.js';
-export { andList, orList } from './words.js';
+export { andList, orList, withArticle } from './words.js';
 export * from './sdl/generator.js';
 export * from './canisters/idl.js';

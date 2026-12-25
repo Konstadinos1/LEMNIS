@@ -67,7 +67,7 @@ function SpentPanel({ cloud, spent }: { cloud: number; spent: number }) {
       </h2>
       <PriceBars
         bars={[
-          { label: 'Your cloud would have charged', usd: cloud / MICRO_USD_PER_USD },
+          { label: 'At your cloud’s prices', usd: cloud / MICRO_USD_PER_USD },
           { label: 'You paid LEMNIS', usd: spent / MICRO_USD_PER_USD, isLemnis: true },
         ]}
       />

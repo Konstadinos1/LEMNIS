@@ -98,7 +98,7 @@ main:focus { outline: none; } /* focused by script after a page change, not by t
 .section { padding: 76px 0; border-top: 1px solid var(--border); }
 .section-header { max-width: 720px; margin-bottom: 32px; }
 .section-title { font-size: clamp(28px, 3.6vw, 40px); line-height: 1.15; margin-bottom: 14px; }
-.section-subtitle { font-size: 16px; color: var(--ink-secondary); line-height: 1.65; }
+.section-subtitle { max-width: 720px; font-size: 16px; color: var(--ink-secondary); line-height: 1.65; }
 .section-image { width: 100%; height: auto; border-radius: var(--radius-md); border: 1px solid var(--border); }
 .panel-title { font-size: 18px; }
 .panel-title + p { margin-top: 4px; }
@@ -198,7 +198,7 @@ main:focus { outline: none; } /* focused by script after a page change, not by t
 .btn-ghost:hover { background: var(--bg-recessed); color: var(--ink-primary); }
 .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: hsla(0, 64%, 43%, 0.3); }
 .btn-danger:hover { background: hsl(0, 58%, 91%); }
-.btn[aria-pressed='true'], .btn[aria-pressed='true']:hover { background: var(--ink-primary); color: var(--bg-surface); border-color: var(--ink-primary); }
+.btn[aria-pressed='true'], .btn[aria-pressed='true']:hover, :checked + .btn, :checked + .btn:hover { background: var(--ink-primary); color: var(--bg-surface); border-color: var(--ink-primary); }
 
 .icon-btn { display: inline-flex; padding: 6px; margin: -4px -6px -4px 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; }
 .icon-btn:hover { background: rgba(20, 23, 27, 0.08); }
@@ -265,8 +265,11 @@ div.callout { display: flex; align-items: flex-start; gap: 10px; }
 /* --- Landing page --- */
 
 .hero { padding: 56px 0 60px; }
-.hero-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 56px; align-items: center; }
+/* Aligned to the top, so that the headline stays put when the calculator grows. */
+.hero-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 56px; align-items: start; }
+.hero-text { padding-top: 36px; }
 .hero-title { font-size: clamp(36px, 4.6vw, 54px); letter-spacing: -0.035em; line-height: 1.06; margin-bottom: 20px; }
+.hero-title > span { display: block; text-wrap: balance; }
 .hero-lead { font-size: 17px; color: var(--ink-secondary); line-height: 1.65; max-width: 560px; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .status-note { max-width: 560px; margin: 22px 0 28px; padding-left: 14px; border-left: 3px solid var(--accent); color: var(--ink-secondary); }
@@ -282,12 +285,13 @@ div.callout { display: flex; align-items: flex-start; gap: 10px; }
 .steps p { color: var(--ink-secondary); margin-top: 4px; }
 
 .plan-name { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-.amount-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: end; }
+/* The last label is the longest: "Data read from Google Cloud". */
+.amount-fields { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1.35fr); gap: 14px; align-items: end; }
 
 /* --- Prices --- */
 
 .price-bars { display: flex; flex-direction: column; gap: 12px; }
-.price-bar { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 4px 14px; font-size: 14px; }
+.price-bar { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: 4px 14px; font-size: 14px; }
 .price-bar dt { color: var(--ink-secondary); line-height: 1.35; }
 .price-bar dd { display: grid; grid-template-columns: minmax(0, 1fr) 84px; align-items: center; gap: 12px; }
 .price-bar dd > :first-child { order: 2; text-align: right; font-weight: 600; }
@@ -316,7 +320,7 @@ div.callout { display: flex; align-items: flex-start; gap: 10px; }
 .data-table tbody tr:last-child > * { border-bottom: 0; }
 .data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .data-table .total-row > * { font-weight: 700; background: var(--bg-recessed); }
-.cell-note { display: block; font-size: 12.5px; font-weight: 400; color: var(--ink-muted); }
+.cell-note { display: block; font-size: 12.5px; font-weight: 400; color: var(--ink-muted); text-wrap: balance; }
 .total-row .cell-note { color: var(--ink-secondary); }
 .action-group { justify-content: flex-end; gap: 6px; }
 .empty-note { color: var(--ink-muted); }
@@ -353,8 +357,16 @@ input[type='range'] { width: 100%; height: 24px; margin: 0; }
 
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .inline-form > .field, .inline-form > .input { flex: 1 1 150px; width: auto; }
-.server-picker { display: grid; grid-template-columns: minmax(0, 360px) auto; justify-content: start; gap: 10px 14px; }
-.server-picker .btn { margin-top: 26px; align-self: start; }
+/* The radio buttons are still there for keyboards and screen readers, under the names. */
+.cloud-picker { border: 0; margin: 0; padding: 0; min-width: 0; }
+.cloud-picker legend { padding: 0; margin-bottom: 6px; }
+.cloud-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.cloud-options label { position: relative; }
+.cloud-options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.cloud-options input:focus-visible + .btn { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.server-picker { display: grid; grid-template-columns: auto minmax(0, 300px) auto; justify-content: start; gap: 10px 24px; }
+.server-picker > .btn { margin-top: 26px; align-self: start; }
 .checkbox { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--ink-secondary); cursor: pointer; }
 .checkbox input { width: 17px; height: 17px; margin: 0; }
 .select-all { user-select: all; }
@@ -409,6 +421,7 @@ input[type='range'] { width: 100%; height: 24px; margin: 0; }
 @media (max-width: 980px) {
   .hero-grid, .split, .grid-2, .whitepaper-layout, .console-shell { grid-template-columns: minmax(0, 1fr); }
   .hero-grid, .split { gap: 36px; }
+  .hero-text { padding-top: 0; }
   .console-shell { align-content: start; }
   .console-nav { position: static; height: auto; flex-flow: row wrap; padding: 12px 18px; border-right: 0; border-bottom: 1px solid var(--border); }
   .console-main { padding: 22px 18px 48px; }
@@ -432,11 +445,13 @@ input[type='range'] { width: 100%; height: 24px; margin: 0; }
 
 @media (max-width: 680px) {
   .container { padding-inline: 18px; }
+  .hero-title > span { display: inline; }
   .toast-region { top: 8px; } /* over the header, so that it cannot cover the button that was just pressed */
   .sheet-pad { padding: 18px; }
   .grid-4, .server-picker { grid-template-columns: minmax(0, 1fr); }
-  .server-picker .btn { margin-top: 0; }
+  .server-picker > .btn { margin-top: 0; }
   .amount-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .amount-fields > :last-child { grid-column: 1 / -1; }
   .facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .facts dd + dt { margin-top: 12px; }
   .price-bar { grid-template-columns: minmax(0, 1fr); }

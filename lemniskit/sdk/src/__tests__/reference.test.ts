@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOUD_IDS, FILE_STORAGE_COMPARISON, fargateEstimate, referenceEstimates } from '../index.js';
+import { CLOUD_IDS, FILE_STORAGE_COMPARISON, fargateEstimate, referenceEstimates, savedRange } from '../index.js';
 
 describe('the workloads in every published price table', () => {
   const rows = referenceEstimates();
@@ -40,6 +40,13 @@ describe('the workloads in every published price table', () => {
     for (const { id, clouds } of rows.filter((row) => ['web-api', 'web-api-traffic', 'h100'].includes(row.id))) {
       for (const cloud of CLOUD_IDS) expect(clouds[cloud].savedPercent, `${id} at ${cloud}`).toBeGreaterThanOrEqual(50);
     }
+  });
+
+  it('sum up the saving across the clouds', () => {
+    const [webApi] = rows;
+    expect(rows.map(savedRange)).toEqual(['52% to 62%', '68% to 76%', '41% to 53%', '50% to 69%', '44% to 62%']);
+    const { aws } = webApi.clouds;
+    expect(savedRange({ ...webApi, clouds: { aws, azure: aws, google: aws } }), 'no range when all agree').toBe('62%');
   });
 });
 
