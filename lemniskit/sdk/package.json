@@ -1,7 +1,7 @@
 {
   "name": "@lemnis/sdk",
   "version": "0.2.0",
-  "description": "TypeScript SDK for LEMNIS — lemnis.yaml schema, AWS-vs-LEMNIS estimator with sourced prices, Akash SDL generator, and Protocol 28 Candid bindings",
+  "description": "TypeScript SDK for LEMNIS — lemnis.yaml schema, estimator against AWS, Azure and Google Cloud with sourced prices, Akash SDL generator, and Protocol 28 Candid bindings",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -15,7 +15,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "prices:refresh": "node scripts/refresh-aws-prices.mjs"
+    "prices:refresh": "node scripts/refresh-aws-prices.mjs && node scripts/refresh-google-prices.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {

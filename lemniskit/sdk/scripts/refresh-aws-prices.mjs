@@ -7,17 +7,22 @@
  *
  * Behind an HTTPS proxy, set NODE_USE_ENV_PROXY=1.
  */
-import { writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
-import { Readable } from 'node:stream';
-import { fileURLToPath } from 'node:url';
+import {
+  MAX_VCPU,
+  asTypeScript,
+  assertComplete,
+  csvRows,
+  download,
+  printDifferences,
+  rowsAsTypeScript,
+  secondList,
+  writePriceFile,
+} from './shared.mjs';
 
 const HOST = 'https://pricing.us-east-1.amazonaws.com';
 const OFFERS = `${HOST}/offers/v1.0/aws`;
 const REGION = 'us-east-1';
-const OUTPUT = fileURLToPath(new URL('../src/pricing/aws-prices.generated.ts', import.meta.url));
 
-const MAX_VCPU = 64; // the largest service LEMNIS accepts
 const FAMILY = '(?:[cmr](?:5a?|6[ai]|7[ai]|8[ai])|[cmr][678]g|[cmr][78]i-flex|t(?:2|3a?|4g))';
 const SIZE = '(?:nano|micro|small|medium|large|\\d*xlarge)';
 const INSTANCE = new RegExp(`^${FAMILY}\\.${SIZE}$`);
@@ -30,41 +35,7 @@ const FARGATE = {
 };
 const GPU_INSTANCES = new Set(Object.values(GPU_MACHINES).map((m) => m.instance));
 
-function parseCsvLine(line) {
-  const cells = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
-    if (quoted && char === '"' && line[i + 1] === '"') {
-      cell += '"';
-      i += 1;
-    } else if (char === '"') {
-      quoted = !quoted;
-    } else if (char === ',' && !quoted) {
-      cells.push(cell);
-      cell = '';
-    } else {
-      cell += char;
-    }
-  }
-  return [...cells, cell];
-}
-
-/** Stream a price file and yield the rows whose raw line passes `mightMatch`, as objects. */
-async function* priceRows(url, mightMatch) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  let header;
-  for await (const line of createInterface({ input: Readable.fromWeb(response.body), crlfDelay: Infinity })) {
-    if (!header) {
-      if (/^"?SKU"?,/.test(line)) header = parseCsvLine(line);
-    } else if (mightMatch(line)) {
-      yield Object.fromEntries(parseCsvLine(line).map((value, i) => [header[i], value]));
-    }
-  }
-  if (!header) throw new Error(`${url} has no header row; the file format changed`);
-}
+const priceRows = (url, mightMatch) => csvRows(url, { firstColumn: 'SKU', mightMatch });
 
 /** Record a price, refusing to guess when the list holds two different ones. */
 function setPrice(prices, name, price) {
@@ -76,9 +47,8 @@ function setPrice(prices, name, price) {
 }
 
 async function publishedAt() {
-  const response = await fetch(`${OFFERS}/AmazonEC2/current/region_index.json`);
-  if (!response.ok) throw new Error(`The EC2 price index answered ${response.status}`);
-  return (await response.json()).publicationDate.slice(0, 10);
+  const index = await download(`${OFFERS}/AmazonEC2/current/region_index.json`);
+  return (await index.json()).publicationDate.slice(0, 10);
 }
 
 async function readEc2() {
@@ -113,7 +83,7 @@ async function readEc2() {
 
 /** Per usage type, the cheapest 3-year Savings Plan rate that needs no money upfront. */
 async function readThreeYearRates() {
-  const index = await (await fetch(`${HOST}/savingsPlan/v1.0/aws/AWSComputeSavingsPlan/current/region_index.json`)).json();
+  const index = await (await download(`${HOST}/savingsPlan/v1.0/aws/AWSComputeSavingsPlan/current/region_index.json`)).json();
   const { versionUrl } = index.regions.find((r) => r.regionCode === REGION);
   const mightMatch = (l) => l.includes(',No Upfront,3,') && /BoxUsage:|USE1-Fargate/.test(l);
   const rates = new Map();
@@ -152,14 +122,6 @@ async function readTiers(offer, usageType) {
   return tiers.sort((a, b) => a.start - b.start).map(({ upToGiB, perGiB }) => ({ upToGiB, perGiB }));
 }
 
-function assertComplete(value, path = 'prices') {
-  if (value === undefined || Number.isNaN(value)) throw new Error(`${path} is missing; the price list format changed`);
-  if (value !== null && typeof value === 'object') {
-    if (Array.isArray(value) && value.length === 0) throw new Error(`${path} is empty; the price list format changed`);
-    for (const [key, inner] of Object.entries(value)) assertComplete(inner, `${path}.${key}`);
-  }
-}
-
 const [published, ec2, threeYear, fargatePrices, s3Tiers, egressTiers] = await Promise.all([
   publishedAt(),
   readEc2(),
@@ -190,13 +152,11 @@ const fargate = {
 const prices = { fargate, gp3GibMonth: ec2.gp3, s3StandardGibMonth: s3Tiers[0]?.perGiB, egressTiers, gpus };
 assertComplete({ published, instances: ec2.instances, ...prices });
 
-const byNameThenSize = (a, b) => a[0].split('.')[0].localeCompare(b[0].split('.')[0]) || a[3] - b[3];
-const instanceLines = ec2.instances
-  .sort(byNameThenSize)
-  .map(([n, v, m, p]) => `  ['${n}', ${v}, ${m}, ${p}, ${threeYearRate(threeYear, `BoxUsage:${n}`)}],`);
+const rows = ec2.instances.map((row) => [...row, threeYearRate(threeYear, `BoxUsage:${row[0]}`)]);
+const familyOf = (name) => name.split('.')[0];
 
-writeFileSync(
-  OUTPUT,
+writePriceFile(
+  'aws',
   `// Generated by scripts/refresh-aws-prices.mjs from Amazon's official price list. Do not edit.
 // ${HOST} · ${REGION} · on-demand Linux, USD.
 
@@ -204,11 +164,11 @@ export const AWS_PRICES_PUBLISHED = '${published}';
 
 /** [instance type, vCPU, memory GiB, USD per hour, USD per hour on a 3-year no-upfront Savings Plan] */
 export const AWS_INSTANCE_ROWS: ReadonlyArray<readonly [string, number, number, number, number]> = [
-${instanceLines.join('\n')}
+${rowsAsTypeScript(rows, familyOf)}
 ];
 
-export const AWS_PRICES = ${JSON.stringify(prices, null, 2).replace(/"([a-z]\w*)":/gi, '$1:').replace(/"/g, "'")} as const;
+export const AWS_PRICES = ${asTypeScript(prices)} as const;
 `,
 );
-console.log(`Wrote ${ec2.instances.length} instance prices published ${published}.`);
-console.log(JSON.stringify(prices));
+console.log(`Wrote ${rows.length} AWS prices of ${published}.`);
+printDifferences(rows.map(([name, , , hourly]) => [name, hourly]), await secondList('aws', REGION));
