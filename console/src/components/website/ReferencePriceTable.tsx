@@ -21,7 +21,10 @@ export function ReferencePriceTable({ caption }: { caption: string }) {
           </>,
           ...CLOUD_IDS.map((id) => <CloudCell {...row.clouds[id]} />),
           <>
-            <strong>{formatUsd(row.lemnisMonthlyUsd)}</strong> <span className="cell-note">saves {savedRange(row)}</span>
+            <strong>{formatUsd(row.lemnisMonthlyUsd)}</strong>{' '}
+            <span className="cell-note">
+              saves <span>{savedRange(row)}</span>
+            </span>
           </>,
         ],
       }))}

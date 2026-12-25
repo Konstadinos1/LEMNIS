@@ -313,7 +313,7 @@ div.callout { display: flex; align-items: flex-start; gap: 10px; }
 
 /* --- Tables --- */
 
-.table-wrap { width: 100%; overflow-x: auto; }
+.table-wrap { width: 100%; overflow-x: auto; container-type: inline-size; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .data-table th, .data-table td { text-align: left; padding: 13px 14px; border-bottom: 1px solid var(--border); overflow-wrap: break-word; }
 .data-table thead th { font-size: 12.5px; font-weight: 600; color: var(--ink-muted); border-bottom-color: var(--border-strong); }
@@ -323,6 +323,10 @@ div.callout { display: flex; align-items: flex-start; gap: 10px; }
 .data-table .total-row > * { font-weight: 700; background: var(--bg-recessed); }
 .cell-note { display: block; font-size: 12.5px; font-weight: 400; color: var(--ink-muted); text-wrap: balance; }
 .total-row .cell-note { color: var(--ink-secondary); }
+/* The line under a price stays whole while the table has room for it, and otherwise breaks before the number. */
+.num .cell-note { text-wrap: wrap; }
+.num .cell-note > span { white-space: nowrap; }
+@container (min-width: 820px) { .num .cell-note { white-space: nowrap; } }
 .action-group { justify-content: flex-end; gap: 6px; }
 .empty-note { color: var(--ink-muted); }
 
