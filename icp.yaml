@@ -3,6 +3,8 @@ canisters:
   - name: website
     recipe:
       type: "@dfinity/static-site@v1.1.0"
+      # Refuses a recipe that somebody changed later. For a new version, read its recipe.hbs and put its SHA-256 here.
+      sha256: bdb8bf1f99eb321529c7c7e91fa51ac75c59f989256d8f2c84261fdb586c535a
       configuration:
         dir: console/dist
         build:
