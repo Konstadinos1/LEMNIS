@@ -7,6 +7,7 @@ import {
   opCloseDeployment,
   opDeployFromManifest,
 } from '../../runtime/protocol28Store';
+import { cloudIn } from '../../runtime/serverChoice';
 import { DataTable } from '../shared/DataTable';
 import { ManifestEditor } from '../shared/ManifestEditor';
 import { Address } from './Address';
@@ -69,7 +70,7 @@ function DeployPanel({ state, persona, run, yaml, onYamlChange }: ComputeSection
         </h2>
         <p className="field-hint">The demo asks for bids at the estimator’s prices and refuses any above your limit.</p>
       </div>
-      <ManifestEditor id="console-deploy-yaml" yaml={yaml} onChange={onYamlChange} rows={12} />
+      <ManifestEditor id="console-deploy-yaml" cloud={cloudIn(yaml)} yaml={yaml} onChange={onYamlChange} rows={12} />
       <div className="row-between">
         <label className="checkbox">
           <input type="checkbox" checked={everyBidTooHigh} onChange={(event) => setEveryBidTooHigh(event.target.checked)} />

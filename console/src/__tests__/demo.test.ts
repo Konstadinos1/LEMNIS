@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_MARKUP_PERCENT, HOURS_PER_MONTH, estimateProjectSavings, parseLemnisYaml } from '@lemnis/sdk';
-import { MANIFEST_PRESETS } from '../data/manifestPresets';
+import { manifestPresets } from '../data/manifestPresets';
 import {
   type Protocol28State,
   loadProtocol28State,
@@ -43,7 +43,7 @@ describe('sample data', () => {
 
   it("uses the estimator's prices", () => {
     for (const { project, service, cloudHourlyMicroUsd, actualHourlyMicroUsd } of deployments) {
-      const preset = MANIFEST_PRESETS.find(({ yaml }) => yaml.includes(`project: ${project}\n`));
+      const preset = manifestPresets('aws').find(({ yaml }) => yaml.includes(`project: ${project}\n`));
       const { services } = estimateProjectSavings(parseLemnisYaml(preset?.yaml ?? '').manifest, DEFAULT_MARKUP_PERCENT);
       const line = services.find((candidate) => candidate.service === service);
       expect((cloudHourlyMicroUsd * HOURS_PER_MONTH) / 1e6).toBeCloseTo(line?.cloudMonthlyUsd ?? 0, 1);

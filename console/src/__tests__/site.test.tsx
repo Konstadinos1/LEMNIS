@@ -7,7 +7,7 @@ import indexHtml from '../../index.html?raw';
 import notFoundHtml from '../../404.html?raw';
 import { App } from '../App';
 import { PROTOCOL_28_CANISTERS } from '../data/canisters';
-import { MANIFEST_PRESETS } from '../data/manifestPresets';
+import { manifestPresets } from '../data/manifestPresets';
 import { WHITEPAPER_SECTIONS } from '../data/whitepaperContent';
 import { SITE_ROUTES, readLocation } from '../routes';
 
@@ -112,8 +112,13 @@ describe('what the site claims', () => {
     }
   });
 
-  it('gives no secret-looking or unparsable example', () => {
-    for (const { yaml } of MANIFEST_PRESETS) expect(sdk.parseLemnisYaml(yaml).warnings).toEqual([]);
+  it.each(sdk.CLOUD_IDS)('gives examples that run on %s, without mistakes or secrets', (cloud) => {
+    for (const { yaml, tagline } of manifestPresets(cloud)) {
+      const { manifest, warnings } = sdk.parseLemnisYaml(yaml);
+      expect(warnings).toEqual([]);
+      for (const service of Object.values(manifest.services)) expect(sdk.runsOn(service).cloud).toBe(cloud);
+      if (cloud !== 'aws') expect(yaml + tagline).not.toMatch(/aws|ec2|fargate/i);
+    }
   });
 });
 
@@ -285,7 +290,7 @@ describe('estimator page', () => {
     expect(saving).toHaveTextContent(/acme-saas-api would cost/i);
     expect(saving).toHaveTextContent(/last version without mistakes/i);
     expect(within(saving).getByRole('button', { name: /demo console/i })).toBeDisabled();
-    edit(MANIFEST_PRESETS[2].yaml);
+    edit(manifestPresets('aws')[2].yaml);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(saving).not.toHaveTextContent(/last version without mistakes/i);
     expect(screen.getByText(/denom: uact/i)).toBeInTheDocument();
@@ -299,6 +304,34 @@ describe('estimator page', () => {
     click('nav-estimator');
     expect(await screen.findByText(/Your saving appears here/i)).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it.each(['Azure', 'Google Cloud'])('compares the examples with %s once the visitor picks it', (name) => {
+    open('estimator');
+    const saving = screen.getByRole('region', { name: /Your saving/i });
+    pickCloud(name);
+    expect(saving).toHaveTextContent(new RegExp(`acme-saas-api would cost${name}, `));
+    fireEvent.click(screen.getByRole('button', { name: 'H100 inference' }));
+    expect(saving).toHaveTextContent(new RegExp(`neural-inference would cost${name}, `));
+    expect(saving).not.toHaveTextContent('AWS');
+  });
+
+  it('leaves a file alone that the visitor has changed when they pick another cloud', () => {
+    open('estimator');
+    const editor = screen.getByLabelText<HTMLTextAreaElement>(/lemnis\.yaml/i);
+    const own = editor.value.replace('cpu: 2', 'cpu: 4');
+    edit(own);
+    pickCloud('Azure');
+    expect(editor).toHaveValue(own);
+  });
+
+  it('takes the cloud along to the examples in the demo console', async () => {
+    open('estimator');
+    pickCloud('Azure');
+    fireEvent.click(screen.getByRole('button', { name: /Try it in the demo console/i }));
+    await screen.findByRole('heading', { name: 'Deploy containers' });
+    fireEvent.click(screen.getByRole('button', { name: 'H100 inference' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/lemnis\.yaml/i).value).toMatch(/project: neural-inference[^]*today: azure/);
   });
 
   it.each([

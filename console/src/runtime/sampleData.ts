@@ -2,8 +2,8 @@
  * Sample data for the demo console. Every price and total comes from the
  * estimator, and names use ".example" so nobody can take them for real services.
  */
-import { DEFAULT_MARKUP_PERCENT, USD_PER_TRILLION_CYCLES, usdToMicroUsd } from '@lemnis/sdk';
-import { MANIFEST_PRESETS } from '../data/manifestPresets';
+import { DEFAULT_CLOUD, DEFAULT_MARKUP_PERCENT, USD_PER_TRILLION_CYCLES, usdToMicroUsd } from '@lemnis/sdk';
+import { manifestPresets } from '../data/manifestPresets';
 import type {
   BillingAccountRecord,
   BucketRecord,
@@ -136,7 +136,7 @@ function sampleAccount(owner: string, charges: UsageLedgerRecord[], createdAt: n
 
 function sampleDeployments(owner: string, now: number): DeploymentRecord[] {
   return SAMPLE_PROJECTS.flatMap(({ presetId, daysRunning }) => {
-    const yaml = MANIFEST_PRESETS.find((preset) => preset.id === presetId)?.yaml ?? '';
+    const yaml = manifestPresets(DEFAULT_CLOUD).find((preset) => preset.id === presetId)?.yaml ?? '';
     return quoteManifest(yaml, DEFAULT_MARKUP_PERCENT).map((quote) => ({ quote, startedAt: now - daysRunning * DAY_MS }));
   }).map(({ quote, startedAt }, index) => settleAuction(quote, `dep-${index}`, owner, startedAt, quote.likelyBidMicroUsd));
 }

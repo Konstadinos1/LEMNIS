@@ -1,22 +1,26 @@
-import { MANIFEST_PRESETS, type ManifestPreset } from '../../data/manifestPresets';
+import type { CloudId } from '@lemnis/sdk';
+import { type ManifestPreset, manifestPresets } from '../../data/manifestPresets';
 
 interface ManifestEditorProps {
   id: string;
+  /** Where the services of the examples run today. */
+  cloud: CloudId;
   yaml: string;
   onChange: (yaml: string) => void;
   rows: number;
   mistake?: string;
 }
 
-export function ManifestEditor({ id, yaml, onChange, rows, mistake }: ManifestEditorProps) {
-  const example = MANIFEST_PRESETS.find((preset) => preset.yaml === yaml);
+export function ManifestEditor({ id, cloud, yaml, onChange, rows, mistake }: ManifestEditorProps) {
+  const examples = manifestPresets(cloud);
+  const example = examples.find((preset) => preset.yaml === yaml);
   return (
     <div className="stack-sm">
       <div className="row-between">
         <label htmlFor={id} className="mono editor-label">
           lemnis.yaml
         </label>
-        <Examples current={example} onPick={onChange} />
+        <Examples all={examples} current={example} onPick={onChange} />
       </div>
       {example && <p className="field-hint">{example.tagline}.</p>}
       <textarea
@@ -38,11 +42,17 @@ export function ManifestEditor({ id, yaml, onChange, rows, mistake }: ManifestEd
   );
 }
 
-function Examples({ current, onPick }: { current: ManifestPreset | undefined; onPick: (yaml: string) => void }) {
+interface ExamplesProps {
+  all: readonly ManifestPreset[];
+  current: ManifestPreset | undefined;
+  onPick: (yaml: string) => void;
+}
+
+function Examples({ all, current, onPick }: ExamplesProps) {
   return (
     <div role="group" aria-label="Examples" className="row-wrap">
       <span className="field-hint">Examples:</span>
-      {MANIFEST_PRESETS.map((preset) => (
+      {all.map((preset) => (
         <button
           key={preset.id}
           type="button"

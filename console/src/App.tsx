@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_CLOUD } from '@lemnis/sdk';
 import { ConsoleApp } from './components/console/ConsoleApp';
 import { ArchitectureExplorer } from './components/website/ArchitectureExplorer';
 import { CheckSite } from './components/website/CheckSite';
@@ -7,7 +8,7 @@ import { LandingPage } from './components/website/LandingPage';
 import { SiteFooter } from './components/website/SiteFooter';
 import { TopNav } from './components/website/TopNav';
 import { WhitepaperReader } from './components/website/WhitepaperReader';
-import { MANIFEST_PRESETS } from './data/manifestPresets';
+import { manifestPresets } from './data/manifestPresets';
 import { type ConsoleTab, type SiteRoute, hrefOf, readLocation } from './routes';
 
 const PAGE_TITLES: Record<SiteRoute, string> = {
@@ -21,7 +22,7 @@ const PAGE_TITLES: Record<SiteRoute, string> = {
 
 export function App() {
   const [{ route, consoleTab }, setLocation] = useState(() => readLocation(window.location.hash));
-  const [manifestYaml, setManifestYaml] = useState(MANIFEST_PRESETS[0].yaml);
+  const [manifestYaml, setManifestYaml] = useState(() => manifestPresets(DEFAULT_CLOUD)[0].yaml);
 
   useEffect(() => {
     const handleHashChange = () => setLocation(readLocation(window.location.hash));
