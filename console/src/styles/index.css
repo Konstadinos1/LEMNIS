@@ -431,6 +431,7 @@ input[type='range'] { width: 100%; height: 24px; margin: 0; }
 
 @media (max-width: 680px) {
   .container { padding-inline: 18px; }
+  .toast-region { top: 8px; } /* over the header, so that it cannot cover the button that was just pressed */
   .sheet-pad { padding: 18px; }
   .grid-4, .server-picker { grid-template-columns: minmax(0, 1fr); }
   .server-picker .btn { margin-top: 0; }

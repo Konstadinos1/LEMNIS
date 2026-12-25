@@ -102,11 +102,15 @@ describe('the "Check this site" page', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     openCheckPage(GATEWAY, { tags: VERSION });
     const compare = screen.getByRole('heading', { name: /Compare your files/ }).closest('li')!;
-    fireEvent.click(within(compare).getByRole('button', { name: /Copy/ }));
-    expect(await within(compare).findByText('Copied')).toBeInTheDocument();
+    const button = within(compare).getByRole('button', { name: /Copy/ });
+    // Browsers give a button without a name to screen readers when its text is a live region. jsdom does not show this.
+    expect(button.querySelector('[role], [aria-live]')).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(within(compare).getByRole('status')).toHaveTextContent('Copied'));
+    expect(button).toHaveTextContent('Copied');
     expect(writeText).toHaveBeenCalledWith(`npm run check:site ${GATEWAY}`);
-    fireEvent.click(within(compare).getByRole('button'));
-    expect(await within(compare).findByText(/Copying is blocked/i)).toBeInTheDocument();
+    fireEvent.click(button);
+    await waitFor(() => expect(within(compare).getByRole('status')).toHaveTextContent(/Copying is blocked/i));
   });
 });
 
