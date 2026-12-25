@@ -19,6 +19,7 @@ Q1 ─────────────► Q2 ──────────�
 - [x] `lemniskit`: `init` from the AWS server you run today, `validate`, `estimate`, `sdl`, `status`; `deploy` shows the plan
 - [x] `console/`: website, estimator, whitepaper reader, and a demo console with sample data
 - [x] Whitepaper v3.2: every price has a source, and plans are kept apart from what exists
+- [x] The Internet Computer can serve the website, and anyone can compare a live copy with the public code ([how](WEBSITE.md))
 
 ### Before the first customers
 - [ ] `compute` stores everything a container needs (ports, environment, command, GPU model) and tells the bridge what is waiting

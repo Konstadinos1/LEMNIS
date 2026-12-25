@@ -44,6 +44,8 @@ The first command writes `lemnis.yaml`, which you can edit. The last one writes 
 
 `npm test` compiles the five canisters and calls them as an owner, a stranger and someone who is not signed in. Then it tests the SDK, the command line tool and the website.
 
+The website can run on the Internet Computer too, for about $0.70 a year. The page "Check this site" shows how to compare a live copy with this code. [docs/WEBSITE.md](docs/WEBSITE.md) explains both.
+
 ## How it works
 
 1. You list your images, CPU and memory in one `lemnis.yaml` file.
@@ -69,7 +71,7 @@ The first command writes `lemnis.yaml`, which you can edit. The last one writes 
 | [`protocol-28/`](protocol-28) | The five canisters, written in Motoko, and their tests | Built and tested, not launched |
 | [`lemniskit/sdk/`](lemniskit/sdk) | Reads `lemnis.yaml`, knows the prices, estimates the saving, writes the Akash file | Works |
 | [`lemniskit/cli/`](lemniskit/cli) | The `lemniskit` command | Works; `deploy` only shows the plan |
-| [`console/`](console) | Website, estimator, whitepaper and demo console | Works, with sample data |
+| [`console/`](console), [`icp.yaml`](icp.yaml) | Website, estimator, whitepaper and demo console, and how they get onto the Internet Computer | Works, with sample data |
 | `akash-bridge` | Rents from Akash and reports prices back | Not built |
 
 ## Documentation
@@ -77,6 +79,7 @@ The first command writes `lemnis.yaml`, which you can edit. The last one writes 
 - [Whitepaper](docs/ARCHITECTURE.md): the whole design, and which parts exist
 - [Prices](docs/PRICING.md): where each number comes from
 - [Security](docs/SECURITY.md): what the canisters prevent, and what they cannot hide
+- [Website](docs/WEBSITE.md): how to put it on the Internet Computer, keep it there and check it
 - [Governance](docs/GOVERNANCE.md): who can change the rules, now and later
 - [Roadmap](docs/ROADMAP.md)
 

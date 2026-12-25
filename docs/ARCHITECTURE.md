@@ -15,7 +15,7 @@ LEMNIS is in development and not open for customers. This document describes the
 | Part | State |
 |------|-------|
 | Estimator, `lemnis.yaml` checks and Akash file (`@lemnis/sdk` and the `lemniskit` command) | Work |
-| Website and demo console | Work, with sample data in the browser |
+| Website and demo console | Work, with sample data in the browser. The Internet Computer can serve them ([WEBSITE.md](WEBSITE.md)) |
 | Five Protocol 28 canisters | Built and tested, not launched |
 | `akash-bridge` | Designed, not built. No container has run through LEMNIS yet |
 | Sign-in with Internet Identity, signed CLI calls, payments | Not built |
@@ -83,7 +83,7 @@ LEMNIS is a **decentralized cloud platform** for containers and GPUs, without hy
 | Problem | Traditional Cloud (AWS/GCP/Azure) | LEMNIS Solution |
 |---------|-----------------------------------|-----------------|
 | **Bill Shock & Lock-In** | Steep on-demand rates; steep discounts require 1–3 year commitments | A price limit at **half of AWS on demand**, enforced on chain, without a commitment. If nobody bids below it, nothing runs |
-| **Egress Taxes** | `$0.09/GB` internet egress after 100 GB/mo free | Akash's standard price list has no charge for traffic, and LEMNIS adds none |
+| **Egress Taxes** | `$0.09/GB` internet egress on AWS after 100 GB/mo free | Akash's standard price list has no charge for traffic, and LEMNIS adds none |
 | **Single Points of Failure** | Regional control-plane outages take down dependent services | Replicated ICP control plane + portable OCI containers across independent providers |
 | **Vendor Lock-In** | Proprietary APIs and non-portable IAM/infra primitives | Standard Docker/OCI images, open `lemnis.yaml`, deterministic Akash SDL v2.0 |
 | **Opaque Metering** | Delayed, complex billing lines | Every charge is recorded on chain in millionths of a dollar, and the same usage report is never charged twice |

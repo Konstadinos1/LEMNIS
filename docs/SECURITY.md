@@ -17,7 +17,7 @@ The tests in `protocol-28/tests/` compile each canister, load the real program a
 
 ## 2. Known gaps
 
-- **No outside expert has reviewed the code**, and none of it runs on the public network yet.
+- **No outside expert has reviewed the code**, and the five canisters do not run on the public network yet.
 - **The operator controls the canisters.** They can read what the canisters store and replace their code. [GOVERNANCE.md](GOVERNANCE.md) describes how a DAO takes this over later.
 - **Limits count per account, and anyone can make many accounts.** Before launch, storing data and asking for deployments has to require credit.
 - **`database` limits the number and length of fields**, not the total size of a table.
@@ -32,7 +32,16 @@ The tests in `protocol-28/tests/` compile each canister, load the real program a
 - **Your `lemnis.yaml` stays in your browser.** The estimator and the demo console send it nowhere, and the website loads nothing from other companies.
 - **The key to LEMNIS's Akash wallet stays with the bridge**, outside the Internet Computer and outside git. Later the canisters are meant to sign themselves, with a key that nobody holds (Chain-Key ECDSA).
 
-## 4. Target design
+## 4. The website
+
+The website stores nothing about its visitors. On the Internet Computer ([WEBSITE.md](WEBSITE.md)):
+
+- **The network signs every file**, and the server behind `icp.net` checks the signature before it passes a file on. Visitors have to trust that server: whoever runs it could block the site, or change it on the way. The `raw` form of the address skips the check, so never link to it.
+- **Pages may load nothing from other addresses**, and no other site may show them in a frame. The browser enforces this, on this copy only (`console/public/_headers`).
+- **The owner's key controls the site** and stays on the owner's computer. The key on GitHub can only upload files. We tried to make it add an owner, allow another uploader, stop, delete and replace the site: all refused.
+- **Anyone who can merge to `main` can change the site.** "Check this site" shows which public version is online. It does not say whether that version is good.
+
+## 5. Target design
 
 1. **Network:** certified HTTPS straight from the Internet Computer, with an optional firewall in front for customers who need one.
 2. **Identity:** Internet Identity in the browser, a local key file for the command line. *Not built yet.*
@@ -40,7 +49,7 @@ The tests in `protocol-28/tests/` compile each canister, load the real program a
 4. **Encryption:** TLS on every connection, and encryption on the customer's side for anything sensitive.
 5. **Isolation:** WebAssembly on the Internet Computer, containers on Akash.
 
-## 5. Reviews and certificates
+## 6. Reviews and certificates
 
 LEMNIS holds none of these today.
 
@@ -51,7 +60,7 @@ LEMNIS holds none of these today.
 | SOC 2 Type I | Q4 Year 1 |
 | SOC 2 Type II and ISO 27001 | Year 2 |
 
-## 6. Report a problem
+## 7. Report a problem
 
 Please write to `security@lemnis.cloud` and do not open a public issue.
 
