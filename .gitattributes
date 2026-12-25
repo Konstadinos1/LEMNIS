@@ -1,0 +1,2 @@
+# The same line endings on every computer, so that everyone who builds the website gets identical files.
+* text=auto eol=lf

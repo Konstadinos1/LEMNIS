@@ -1,8 +1,12 @@
+import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { readSourceVersion, versionStamp } from './versionStamp';
+
+const REPOSITORY_ROOT = join(import.meta.dirname, '..');
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), versionStamp(readSourceVersion(REPOSITORY_ROOT))],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
