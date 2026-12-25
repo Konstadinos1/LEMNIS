@@ -157,6 +157,14 @@ describe('when there is nothing to compare', () => {
     expect(code).toBe(1);
   });
 
+  it('reports a damaged answer in one readable line', async () => {
+    build(BUILD);
+    const notCompressed = createServer((_, response) => response.writeHead(200, { 'content-encoding': 'br' }).end('<!doctype html>'));
+    const { code, output } = await check(await listen(notCompressed), folder);
+    expect(output).toMatch(/^http:\/\/127\.0\.0\.1:\d+ sent a damaged answer\. Please try again\.\n$/);
+    expect(code).toBe(1);
+  });
+
   it.each([
     [[], /Which address/],
     [['not an address'], /not a web address/],

@@ -85,7 +85,11 @@ function download(origin, path) {
       response.on('data', (part) => parts.push(part)).on('error', fail);
       response.on('end', () => {
         const { statusCode: status, headers } = response;
-        resolve({ status, location: headers.location, body: decompress(Buffer.concat(parts), headers['content-encoding']) });
+        try {
+          resolve({ status, location: headers.location, body: decompress(Buffer.concat(parts), headers['content-encoding']) });
+        } catch {
+          reject(new Problem(`${origin} sent a damaged answer. Please try again.`));
+        }
       });
     });
     request.on('error', fail);
