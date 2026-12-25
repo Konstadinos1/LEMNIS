@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AZURE_PRICES, AZURE_PRICES_PUBLISHED, AZURE_SERVER_ROWS } from '../pricing/azure-prices.generated.js';
 import { GOOGLE_PRICES, GOOGLE_PRICES_PUBLISHED, GOOGLE_SERVER_ROWS } from '../pricing/google-prices.generated.js';
 
 const HOURS = 730;
@@ -12,20 +13,40 @@ function perMonth(rows: readonly Row[], name: string) {
   return { vcpu, memoryGiB, monthly: month(hourly), threeYear: month(threeYear) };
 }
 
-describe("Google Cloud's prices", () => {
-  it('cover the ordinary servers up to 64 vCPU, each once and with a believable price', () => {
-    expect(GOOGLE_PRICES_PUBLISHED).toMatch(/^\d{4}-\d\d-\d\d$/);
-    expect(GOOGLE_SERVER_ROWS.length).toBeGreaterThan(150);
-    expect(new Set(GOOGLE_SERVER_ROWS.map(([id]) => id)).size).toBe(GOOGLE_SERVER_ROWS.length);
-    for (const [id, vcpu, memoryGiB, hourly, threeYear] of GOOGLE_SERVER_ROWS) {
-      expect(id).not.toMatch(/lssd|metal|custom|^(?:a\d|g[2-9])/);
+// Machines with GPUs, a built-in data disk, or a size nobody else can order.
+const NOT_ORDINARY = { Azure: /^Standard|^[^ABDEF]|\d[a-z]*d|\d-\d|Promo/, Google: /lssd|metal|custom|^(?:a\d|g[2-9])/ };
+
+describe.each([
+  ['Azure', AZURE_PRICES_PUBLISHED, AZURE_SERVER_ROWS],
+  ['Google', GOOGLE_PRICES_PUBLISHED, GOOGLE_SERVER_ROWS],
+] as const)("%s's price list", (cloud, published, rows) => {
+  it('covers the ordinary servers up to 64 vCPU, each once and with a believable price', () => {
+    expect(published).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect(rows.length).toBeGreaterThan(150);
+    expect(new Set(rows.map(([id]) => id.toLowerCase())).size).toBe(rows.length);
+    for (const [id, vcpu, memoryGiB, hourly, threeYear] of rows) {
+      expect(id).not.toMatch(NOT_ORDINARY[cloud]);
       expect(vcpu, id).toBeLessThanOrEqual(MAX_VCPU);
       expect(memoryGiB, id).toBeGreaterThan(0);
       expect(hourly, id).toBeGreaterThan(0);
       if (threeYear !== null) expect(threeYear, id).toBeLessThan(hourly);
     }
   });
+});
 
+describe("Azure's prices", () => {
+  it('are those of the servers people know from their bill', () => {
+    expect(perMonth(AZURE_SERVER_ROWS, 'D2as_v5')).toMatchObject({ vcpu: 2, memoryGiB: 8, monthly: 62.78 });
+    for (const id of ['B2ms', 'DS2_v2', 'D2s_v3', 'E4s_v5', 'F2s_v2']) expect(perMonth(AZURE_SERVER_ROWS, id).monthly).toBeGreaterThan(0);
+  });
+
+  it('take each GPU from the machine that holds just one', () => {
+    expect(AZURE_PRICES.gpus.h100).toMatchObject({ instance: 'NC40ads_H100_v5', gpus: 1, machineHourly: 6.98 });
+    expect(AZURE_PRICES.gpus.a100).toMatchObject({ instance: 'NC24ads_A100_v4', gpus: 1, machineHourly: 3.673 });
+  });
+});
+
+describe("Google Cloud's prices", () => {
   it('include the discount Google gives by itself when a server runs all month', () => {
     expect(perMonth(GOOGLE_SERVER_ROWS, 'e2-standard-2')).toEqual({ vcpu: 2, memoryGiB: 8, monthly: 48.92, threeYear: 22.01 });
     // $0.097118 an hour would be $70.90; Google bills 20% less for a full month.
