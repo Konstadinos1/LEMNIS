@@ -1,0 +1,18 @@
+# Rules that the Internet Computer sends to browsers together with the site.
+
+# The page may only use files from its own address, and no other site may show it in a frame.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+
+# These files get a new name when their content changes, so browsers may keep them.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Rename a font when you replace it.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Everyone gets a new version on their next visit.
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate

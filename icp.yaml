@@ -1,0 +1,10 @@
+# The website on the Internet Computer. docs/WEBSITE.md explains how to use this file.
+canisters:
+  - name: website
+    recipe:
+      type: "@dfinity/static-site@v1.1.0"
+      configuration:
+        dir: console/dist
+        build:
+          - npm ci
+          - npm run build

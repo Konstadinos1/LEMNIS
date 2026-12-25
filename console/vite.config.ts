@@ -11,6 +11,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
+    rollupOptions: { input: ['index.html', '404.html'] },
   },
   test: {
     environment: 'jsdom',

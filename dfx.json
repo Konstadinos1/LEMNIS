@@ -19,12 +19,6 @@
         "billing": {
             "main": "protocol-28/billing/main.mo",
             "type": "motoko"
-        },
-        "console": {
-            "source": [
-                "console/dist"
-            ],
-            "type": "assets"
         }
     },
     "defaults": {

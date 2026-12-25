@@ -4,12 +4,16 @@ import { IDL } from '@icp-sdk/core/candid';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as sdk from '@lemnis/sdk';
 import indexHtml from '../../index.html?raw';
+import notFoundHtml from '../../404.html?raw';
 import { App } from '../App';
 import { PROTOCOL_28_CANISTERS } from '../data/canisters';
 import { MANIFEST_PRESETS } from '../data/manifestPresets';
 import { WHITEPAPER_SECTIONS } from '../data/whitepaperContent';
+import { SITE_ROUTES, readLocation } from '../routes';
 
-const ROUTES = ['', 'estimator', 'architecture', 'whitepaper', 'console'];
+const ROUTES = ['', 'estimator', 'architecture', 'whitepaper', 'console', 'check'];
+const HTML_FILES = { 'index.html': indexHtml, '404.html': notFoundHtml };
+const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 
 const open = (route: string) => {
   window.location.hash = `#/${route}`;
@@ -24,9 +28,20 @@ beforeEach(() => {
 });
 
 describe('what the site claims', () => {
-  it('loads nothing from other websites', () => {
-    expect(indexHtml).toContain('/fonts/');
-    expect(indexHtml).not.toContain('//');
+  it.each(Object.entries(HTML_FILES))('loads nothing from other websites in %s', (_, html) => {
+    expect(html).toContain('/fonts/');
+    expect(html).not.toContain('//');
+  });
+
+  it.each(Object.entries(HTML_FILES))('has nothing in %s that the browser rules in public/_headers would block', (_, html) => {
+    expect(parse(html).querySelectorAll('script:not([src]), style, [style], [onclick], [onload]')).toHaveLength(0);
+  });
+
+  it('leads from an address that does not exist to every page', () => {
+    const links = [...parse(notFoundHtml).querySelectorAll('main a')].map((link) => link.getAttribute('href')!);
+    expect(links.every((href) => href.startsWith('/'))).toBe(true);
+    const routes = links.map((href) => readLocation(new URL(href, 'https://lemnis.example').hash).route);
+    expect(new Set(routes)).toEqual(new Set(SITE_ROUTES));
   });
 
   it.each(ROUTES)('page "%s" makes no claim nobody can back up', (route) => {
