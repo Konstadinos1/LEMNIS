@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ConsoleApp } from './components/console/ConsoleApp';
 import { ArchitectureExplorer } from './components/website/ArchitectureExplorer';
+import { CheckSite } from './components/website/CheckSite';
 import { EstimatorStudio } from './components/website/EstimatorStudio';
 import { LandingPage } from './components/website/LandingPage';
 import { SiteFooter } from './components/website/SiteFooter';
@@ -15,6 +16,7 @@ const PAGE_TITLES: Record<SiteRoute, string> = {
   architecture: 'How it is built · LEMNIS',
   whitepaper: 'Whitepaper · LEMNIS',
   console: 'Demo console · LEMNIS',
+  check: 'Check this site · LEMNIS',
 };
 
 export function App() {
@@ -44,7 +46,8 @@ export function App() {
       {route === 'architecture' && <ArchitectureExplorer />}
       {route === 'whitepaper' && <WhitepaperReader />}
       {route === 'console' && <ConsoleApp tab={consoleTab} manifestYaml={manifestYaml} onYamlChange={setManifestYaml} />}
-      {route !== 'console' && <SiteFooter />}
+      {route === 'check' && <CheckSite />}
+      <SiteFooter />
     </>
   );
 }

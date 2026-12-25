@@ -1,4 +1,4 @@
-const SITE_ROUTES = ['home', 'estimator', 'architecture', 'whitepaper', 'console'] as const;
+const SITE_ROUTES = ['home', 'estimator', 'architecture', 'whitepaper', 'console', 'check'] as const;
 export type SiteRoute = (typeof SITE_ROUTES)[number];
 
 const CONSOLE_TABS = ['overview', 'compute', 'identity', 'storage', 'database', 'billing', 'audit'] as const;

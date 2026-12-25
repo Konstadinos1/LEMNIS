@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import { ArrowRight, Check, X } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import {
   AKASH_PRICES_CHECKED_AT,
   AWS_PRICES,
@@ -14,6 +13,7 @@ import {
 } from '@lemnis/sdk';
 import { hrefOf } from '../../routes';
 import { formatDay } from '../../runtime/format';
+import { PointsCard } from '../shared/PointsCard';
 import { ReferencePriceTable } from './ReferencePriceTable';
 import { SavingsCalculator } from './SavingsCalculator';
 
@@ -181,27 +181,11 @@ function Fit() {
       <div className="container">
         <h2 className="section-title">Is it right for you?</h2>
         <div className="grid-2">
-          <FitList title="Good to move" items={FITS} icon={<Check size={17} className="icon-good" aria-hidden="true" />} />
-          <FitList title="Better left where it is" items={DOES_NOT_FIT} icon={<X size={17} className="icon-bad" aria-hidden="true" />} />
+          <PointsCard title="Good to move" points={FITS} tone="good" />
+          <PointsCard title="Better left where it is" points={DOES_NOT_FIT} tone="bad" />
         </div>
       </div>
     </section>
-  );
-}
-
-function FitList({ title, items, icon }: { title: string; items: string[]; icon: ReactNode }) {
-  return (
-    <div className="sheet sheet-pad">
-      <h3 className="panel-title">{title}</h3>
-      <ul className="icon-list">
-        {items.map((item) => (
-          <li key={item}>
-            {icon}
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
