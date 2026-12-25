@@ -78,6 +78,8 @@ For what the file says there were two ways:
 - Google lowers some prices by itself when a server runs all month. Our Google prices include that.
 - Google sells one H100 only for up to seven days. The price is one eighth of its 8-GPU machine, as
   with the A100 on AWS.
+- Disk is each cloud's cheapest SSD with about the same speed included: gp3, Premium SSD v2 and
+  Hyperdisk Balanced.
 - Traffic to the internet uses each cloud's cheapest standard way to send it. Data that LEMNIS would
   still read from the cloud uses the default price, which is higher at Google. Both are careful choices.
 - Servers with a built-in data disk are left out, as on AWS: LEMNIS has nothing equal to offer.

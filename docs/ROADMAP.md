@@ -16,7 +16,7 @@ Q1 ─────────────► Q2 ──────────�
 - [x] Five Protocol 28 canisters (`identity`, `compute`, `storage`, `database`, `billing`): price limit, private storage, invite codes, and data that survives upgrades
 - [x] Tests that compile the canisters and call the real programs as owner, stranger, administrator and without an identity
 - [x] `@lemnis/sdk`: checks `lemnis.yaml`, estimates the saving from prices with named sources, writes the Akash file
-- [x] `lemniskit`: `init` from the AWS server you run today, `validate`, `estimate`, `sdl`, `status`; `deploy` shows the plan
+- [x] `lemniskit`: `init` from the AWS, Azure or Google Cloud server you run today, `validate`, `estimate`, `sdl`, `status`; `deploy` shows the plan
 - [x] `console/`: website, estimator, whitepaper reader, and a demo console with sample data
 - [x] Whitepaper v3.2: every price has a source, and plans are kept apart from what exists
 - [x] The Internet Computer can serve the website, and anyone can compare a live copy with the public code ([how](WEBSITE.md))

@@ -6,7 +6,7 @@
 **Target Market:** Cost-Constrained Engineering Teams • Web3 dApps • Independent Developers • DAOs • Enterprise  
 **MVP Budget:** $25,000 | **Timeline:** 12-16 weeks  
 **Primary Stack:** ICP (Internet Computer Control Plane) + Akash Network (Container & GPU Compute)  
-**Core Differentiators:** Price Limit at Half of AWS On-Demand • No Lock-In • Public, Tested Control Plane • Progressive SNS DAO Governance
+**Core Differentiators:** Price Limit at Half of the Customer's Cloud Price • No Lock-In • Public, Tested Control Plane • Progressive SNS DAO Governance
 
 ## What exists today
 
@@ -50,12 +50,13 @@ LEMNIS is in development and not open for customers. This document describes the
 
 This version replaces numbers that had no source and claims that the code did not back.
 
-1. **Prices have sources (§11).** AWS numbers come from Amazon's official price list of 2026-12-24, Akash numbers from Akash's own provider software and price pages. The estimator computes the price table, and a test compares it with this document.
-2. **Savings corrected (§11.4).** A small web API saves an estimated 62%, not 69%, because it is now compared with the cheapest AWS server that fits. An H100 saves 50%, not 58%: v3.1 used `$2.40` an hour without a source and counted only a quarter of the CPU and memory cost.
+1. **Prices have sources (§11).** AWS numbers come from Amazon's official price list, Azure and Google Cloud numbers from public lists made from Microsoft's and Google's price APIs, Akash numbers from Akash's own provider software and price pages. The estimator computes the price table, and a test compares it with this document.
+2. **Savings corrected (§11.4).** Against AWS, a small web API saves an estimated 62%, not 69%, because it is now compared with the cheapest AWS server that fits. An H100 saves 50%, not 58%: v3.1 used `$2.40` an hour without a source and counted only a quarter of the CPU and memory cost.
 3. **ICP storage corrected (§7.1).** 100 GiB costs about $114.31 a month, not `$44.60`. That is about 50 times the price of Amazon S3.
-4. **The price limit is enforced on chain (§5.2, §6.4).** Before, a request could carry any limit. `compute` now refuses a limit above half of the AWS price unless the customer accepts a smaller saving, refuses a lease without a price, and never revives a closed or failed deployment.
+4. **The price limit is enforced on chain (§5.2, §6.4).** Before, a request could carry any limit. `compute` now refuses a limit above half of the price at the customer's cloud unless the customer accepts a smaller saving, refuses a lease without a price, and never revives a closed or failed deployment.
 5. **Plans and working parts are told apart.** v3.1 described the Akash bridge, Internet Identity sign-in, team roles on deployments and a live console as if they existed.
 6. **"Audited" is gone (§12.3).** The canisters have automated tests that call the compiled programs as an owner, a stranger and an anonymous caller. No outside expert has reviewed them.
+7. **Azure and Google Cloud are compared too (§11.4).** Each service in `lemnis.yaml` says which cloud it runs on, and its price limit follows that cloud's price. Google Cloud is the closest race: there a small web API saves 52%.
 
 ## v3.1 (November 2026)
 
@@ -75,15 +76,15 @@ This version replaces numbers that had no source and claims that the code did no
 LEMNIS is a **decentralized cloud platform** for containers and GPUs, without hyperscaler lock-in or hyperscaler margins. It pairs a public control plane on a blockchain with a marketplace for compute:
 
 - **ICP (Internet Computer Protocol) — Control Plane (`Protocol 28`):** Accounts and teams, the state and price limit of every deployment, prepaid credit, and the record of what was charged.
-- **Akash Network — Compute Plane:** A marketplace where data centers bid to run containers and GPUs. We estimate **62–77% less than AWS on demand** for CPU containers and **about 50% less** for an H100, without a commitment (§11.4).
+- **Akash Network — Compute Plane:** A marketplace where data centers bid to run containers and GPUs. Compared with the prices of AWS, Azure and Google Cloud without a contract, we estimate **52% to 62% less** for a small web API and **50% to 69% less** for an H100 (§11.4).
 - **IPFS / Storacha / Arweave — Bulk Object Plane (planned for Q2):** Decentralized storage for large files. Until then, files stay where they are.
 
 ## 1.2 Value Proposition
 
 | Problem | Traditional Cloud (AWS/GCP/Azure) | LEMNIS Solution |
 |---------|-----------------------------------|-----------------|
-| **Bill Shock & Lock-In** | Steep on-demand rates; steep discounts require 1–3 year commitments | A price limit at **half of AWS on demand**, enforced on chain, without a commitment. If nobody bids below it, nothing runs |
-| **Egress Taxes** | `$0.09/GB` internet egress on AWS after 100 GB/mo free | Akash's standard price list has no charge for traffic, and LEMNIS adds none |
+| **Bill Shock & Lock-In** | Steep on-demand rates; steep discounts require 1–3 year commitments | A price limit at **half of what the customer's cloud charges** on demand, enforced on chain, without a commitment. If nobody bids below it, nothing runs |
+| **Egress Taxes** | `$0.08` to `$0.09` per GiB sent to the internet, after 100 to 200 GiB a month free | Akash's standard price list has no charge for traffic, and LEMNIS adds none |
 | **Single Points of Failure** | Regional control-plane outages take down dependent services | Replicated ICP control plane + portable OCI containers across independent providers |
 | **Vendor Lock-In** | Proprietary APIs and non-portable IAM/infra primitives | Standard Docker/OCI images, open `lemnis.yaml`, deterministic Akash SDL v2.0 |
 | **Opaque Metering** | Delayed, complex billing lines | Every charge is recorded on chain in millionths of a dollar, and the same usage report is never charged twice |
@@ -105,7 +106,7 @@ LEMNIS is a **decentralized cloud platform** for containers and GPUs, without hy
 > **Important architectural boundary:** ICP is a good home for a control plane, but not for files: a GiB there costs about $1.14 a month, **about 50 times as much as on Amazon S3** (`$0.023`). LEMNIS uses ICP only for accounts, price limits, billing records and small settings files, and sends containers and GPUs to **Akash Network**.
 
 **Akash runs the containers:**
-- Data centers bid for each deployment. Our estimates are 62–77% below AWS on demand for CPU containers and about 50% for an H100, our markup included (§11.4)
+- Data centers bid for each deployment. Our estimates are 52% to 62% below AWS, Azure and Google Cloud for a small web API and 50% to 69% for an H100, our markup included (§11.4)
 - Standard Docker/OCI images: customers move existing containers without rewriting them
 - Its default price list has no charge for traffic
 
@@ -113,7 +114,7 @@ LEMNIS is a **decentralized cloud platform** for containers and GPUs, without hy
 
 | Segment | Use Cases | Core Pain Point Solved |
 |---------|-----------|------------------------|
-| **Cost-Squeezed Engineering Teams** | Production APIs, background workers, AI/GPU inference | Cloud bill outgrew budget without ability to sign 3-year AWS Savings Plans |
+| **Cost-Squeezed Engineering Teams** | Production APIs, background workers, AI/GPU inference | Cloud bill outgrew budget without ability to sign a 3-year contract |
 | **Web3 Developers** | Indexers, RPC relays, oracle nodes, DAO backends | Eliminating centralized AWS dependencies under decentralized apps |
 | **Indie Developers** | Side projects, SaaS MVPs, static frontends | Predictable prepaid USD credits, zero surprise egress invoices |
 | **DAOs & Enterprises** | Verifiable governance apps, censorship-resistant services | Auditable on-chain control plane and open portable deployments |
@@ -175,7 +176,7 @@ interface BillingAccount {
   creditsMicroUsd: bigint;          // Prepaid USD credits (1 USD = 1_000_000)
   grantedMicroUsd: bigint;
   spentMicroUsd: bigint;
-  awsEquivalentMicroUsd: bigint;    // What the same usage would have cost on AWS on demand
+  cloudEquivalentMicroUsd: bigint;  // What the same usage would have cost at the customer's cloud, without a contract
 }
 
 interface Deployment {
@@ -189,9 +190,9 @@ interface Deployment {
   storageMiB: number;               // 0..2097152
   gpuCount: number;                 // 0..8
   region?: string;
-  awsHourlyMicroUsd: bigint;
+  cloudHourlyMicroUsd: bigint;      // What the service costs at the customer's cloud, without a contract
   maxHourlyMicroUsd: bigint;        // The most the customer pays, markup included
-  acceptSmallerSaving: boolean;     // The customer allows a limit above half the AWS price
+  acceptSmallerSaving: boolean;     // The customer allows a limit above half the cloud price
   actualHourlyMicroUsd?: bigint;    // What the customer pays, markup included
   providerUri?: string;
   dseq?: string;
@@ -361,9 +362,9 @@ For native ICP compute instances, `compute/main.mo` enforces strict non-reversib
 
 | Workload | Recommended Tier | Rationale |
 |----------|------------------|-----------|
-| **Existing Docker API / Microservice** | Akash Container | No rewrite; an estimated 62% less than the cheapest AWS server that fits |
-| **GPU Inference (H100)** | Akash GPU | An estimated 50% less than AWS on demand, without a 3-year commitment |
-| **GPU Inference (A100)** | Akash GPU, if a provider bids low enough | An estimated 44% less at typical prices, which is below our promise |
+| **Existing Docker API / Microservice** | Akash Container | No rewrite; an estimated 52% to 62% less than the cheapest server that fits at AWS, Azure or Google Cloud |
+| **GPU Inference (H100)** | Akash GPU | An estimated 50% to 69% less than the three clouds charge without a 3-year commitment |
+| **GPU Inference (A100)** | Akash GPU, if a provider bids low enough | An estimated 44% to 62% less at typical prices. Against AWS and Azure that is below our promise |
 | **Tamper-Proof Control Plane / Registry** | ICP Canister | Replicated consensus, state that survives upgrades, certified HTTP |
 | **Databases and files** | Where they are today | See §7.1 |
 
@@ -374,10 +375,10 @@ For native ICP compute instances, `compute/main.mo` enforces strict non-reversib
 
 ## 6.4 Enforced Price Limit
 
-Every Akash deployment in `compute` carries two hourly prices in millionths of a dollar: what the server costs on AWS on demand (`awsHourlyMicroUsd`) and the most the customer will pay (`maxHourlyMicroUsd`).
+Every Akash deployment in `compute` carries two hourly prices in millionths of a dollar: what the service costs at the customer's cloud without a contract (`cloudHourlyMicroUsd`) and the most the customer will pay (`maxHourlyMicroUsd`).
 
 ```
-maxHourlyMicroUsd    ≤ awsHourlyMicroUsd / 2              unless acceptSmallerSaving is true
+maxHourlyMicroUsd    ≤ cloudHourlyMicroUsd / 2            unless acceptSmallerSaving is true
 highest provider bid = maxHourlyMicroUsd / (1 + markupBps / 10000)
 ```
 
@@ -385,7 +386,7 @@ highest provider bid = maxHourlyMicroUsd / (1 + markupBps / 10000)
 - The generated Akash file asks for bids at or below the second line.
 - `transitionDeployment()` refuses a lease that costs more than the limit, and a running deployment without a price.
 
-**If the market cannot deliver the saving, LEMNIS does not run the deployment.** The AWS price comes from the SDK on the customer's side. The canister does not check it against Amazon's list.
+**If the market cannot deliver the saving, LEMNIS does not run the deployment.** The cloud price comes from the SDK on the customer's side. The canister does not check it against a price list.
 
 ## 6.5 ICP-to-Akash Bridge & Chain-Key Path
 
@@ -410,7 +411,7 @@ A canister cannot open mTLS connections to Akash providers, and a private key in
 | **Bulk Hot Object Storage (planned, Q2)** | IPFS + Storacha pinning | To be checked before launch | Content-addressed, pinned | User uploads, media, backups |
 | **Permanent Archive (planned, Q2)** | Arweave | To be checked before launch | Pay once, kept permanently | Audit snapshots, immutable artifacts |
 
-> **Honest Economic Warning:** 100 GiB costs **$2.30** a month on Amazon S3 Standard and about **$114.31** in ICP canisters, about 50 times as much. LEMNIS never markets canister storage as a replacement for S3. Customers' files and databases stay where they are; the estimator counts what AWS charges to read from them (§8.2).
+> **Honest Economic Warning:** 100 GiB costs **$2.30** a month on Amazon S3 Standard and about **$114.31** in ICP canisters, about 50 times as much. LEMNIS never markets canister storage as a replacement for S3. Customers' files and databases stay where they are; the estimator counts what their cloud charges to read from them (§8.2).
 
 ## 7.2 Hardened Protocol 28 Storage & Database Isolation
 
@@ -447,9 +448,9 @@ Both `protocol-28/storage/main.mo` and `protocol-28/database/main.mo` enforce st
 - **Path A (Censorship-Resistant Default):** Direct access to ICP canisters and Akash provider ingress endpoints with zero centralized proxy bottleneck.
 - **Path B (Optional Enterprise Edge):** Customers needing custom domains, managed WAF, geo-routing, or L7 DDoS scrubbing can optionally place an edge CDN/WAF in front of their Akash URIs.
 
-## 8.2 Hybrid Data Gravity (`from_aws`)
+## 8.2 Hybrid Data Gravity (`from_aws`, `from_azure`, `from_google`)
 
-Many teams move their containers and keep their databases (RDS) or files (S3) on AWS. AWS charges **`$0.09` per GiB** for data that leaves it. `usage.from_aws` in `lemnis.yaml` tells the estimator how much that is; the cost is added to the LEMNIS side in full. Without a `region` near the data, the SDK warns about latency.
+Many teams move their containers and keep their databases or files where they are. The cloud charges for data that leaves it: **`$0.09` per GiB** at AWS, `$0.087` at Azure and `$0.12` at Google Cloud. `usage.from_aws` in `lemnis.yaml` (or `from_azure`, `from_google`) tells the estimator how much data that is; the cost is added to the LEMNIS side in full. Without a `region` near the data, the SDK warns about latency.
 
 ---
 
@@ -466,7 +467,7 @@ Many teams move their containers and keep their databases (RDS) or files (S3) on
 ## 10.1 Lemniskit CLI (`@lemnis/lemniskit`) & SDK (`@lemnis/sdk`)
 
 ```bash
-# Start a lemnis.yaml from the AWS server you run today
+# Start a lemnis.yaml from the server you run today (or --azure D2as_v5, --google e2-standard-2)
 lemniskit init my-app --aws m7i.large
 
 # Check the file: limits, mistakes, and settings that look like secrets
@@ -505,10 +506,10 @@ services:
     env:
       NODE_ENV: production          # Non-secret config only!
     today:
-      aws: m7i.large                # Optional: exact current AWS instance baseline
+      aws: m7i.large                # Optional: the server it runs on now. Or azure: D2as_v5, google: e2-standard-2
     usage:
       egress: 500Gi                 # Monthly outbound internet bandwidth
-      from_aws: 100Gi               # Monthly data still pulled from AWS RDS/S3
+      from_aws: 100Gi               # Monthly data still read from AWS (RDS, S3). Or from_azure, from_google
   infer:
     image: ghcr.io/acme/infer:2.0.0
     cpu: 8
@@ -530,11 +531,11 @@ services:
 ## 11.1 Dual-Rail Settlement Model
 
 ```
-PREPAID USD CREDITS (micro-USD, 1 USD = 1,000,000) ─▶ HOURLY IDEMPOTENT METERING ─▶ COMPARISON WITH AWS
+PREPAID USD CREDITS (micro-USD, 1 USD = 1,000,000) ─▶ HOURLY IDEMPOTENT METERING ─▶ COMPARISON WITH YOUR CLOUD
 ICP CYCLES DEPOSITS (native canister runtime)      ─▶ ALLOWLISTED CHARGERS ONLY   ─▶ AUDITABLE USAGE HISTORY
 ```
 
-- **No Crypto Friction for Customers:** Companies will pay in advance in US dollars and see what they spend, how long the credit lasts and what AWS would have charged. There is no checkout yet: today only the platform operator can add credit.
+- **No Crypto Friction for Customers:** Companies will pay in advance in US dollars and see what they spend, how long the credit lasts and what their cloud would have charged. There is no checkout yet: today only the platform operator can add credit.
 - **Integer Micro-USD Accounting:** All on-chain amounts are whole millionths of a dollar (`1 USD = 1_000_000`), so nothing is lost to rounding.
 - **Nothing Counted Twice:** `billing.recordUsage(idempotencyKey, ...)` charges each usage report once, and `grantCredits(..., paymentReference)` credits each payment once.
 - **On-Chain Markup Ceiling:** The markup starts at **20% (`2000 bps`)**, and `billing` refuses anything above **25% (`2500 bps`)**. The saving itself is protected by the price limit (§6.4).
@@ -552,7 +553,7 @@ ICP CYCLES DEPOSITS (native canister runtime)      ─▶ ALLOWLISTED CHARGERS O
 
 ## 11.3 Where the Prices Come From
 
-AWS prices are generated from Amazon's official price list for us-east-1, published 2026-12-24. Akash publishes no such list, so its prices were checked by hand on 2026-12-24.
+Scripts generate the prices of AWS (us-east-1, 2026-12-24) from Amazon's official price list, and those of Azure (East US, 2026-11-20) and Google Cloud (us-central1, 2026-12-17) from public lists made from Microsoft's and Google's price APIs. Akash publishes no such list, so its prices were checked by hand: Akash prices checked 2026-12-24.
 
 | Resource | Price | Source |
 |----------|-------|--------|
@@ -565,19 +566,23 @@ AWS prices are generated from Amazon's official price list for us-east-1, publis
 
 [PRICING.md](PRICING.md#where-the-numbers-come-from) links every source.
 
-## 11.4 AWS and LEMNIS Compared
+## 11.4 AWS, Azure, Google Cloud and LEMNIS Compared
 
-| Workload | AWS on demand, per month | AWS 3-year plan | LEMNIS estimate | Saved vs on demand |
-|---|---|---|---|---|
-| Web API (2 vCPU, 8 GiB, 20 GiB disk) | $64.38 | $28.61 | $24.00 | 62% |
-| Web API with 500 GiB of traffic (2 vCPU, 8 GiB, 20 GiB disk) | $100.38 | $64.61 | $24.00 | 76% |
-| Worker on AWS Fargate (2 vCPU, 4 GiB, 20 GiB disk) | $72.08 | $39.64 | $16.32 | 77% |
-| H100 inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $5,030.40 | $2,177.68 | $2,488.44 | 50% |
-| A100 80GB inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $2,512.54 | $1,077.25 | $1,402.20 | 44% |
+| Workload, per month | AWS | Azure | Google Cloud | LEMNIS estimate | Saved |
+|---|---|---|---|---|---|
+| Web API (2 vCPU, 8 GiB, 20 GiB disk) | $64.38 | $64.39 | $50.52 | $24.00 | 52% to 62% |
+| Web API with 500 GiB of traffic (2 vCPU, 8 GiB, 20 GiB disk) | $100.38 | $96.39 | $76.02 | $24.00 | 68% to 76% |
+| Service with a lot of memory (2 vCPU, 16 GiB, 20 GiB disk) | $84.09 | $84.10 | $67.59 | $39.36 | 41% to 53% |
+| H100 inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $5,030.40 | $5,103.43 | $8,082.71 | $2,488.44 | 50% to 69% |
+| A100 80GB inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $2,512.54 | $2,689.32 | $3,708.22 | $1,402.20 | 44% to 62% |
 
-730 hours a month, 20% LEMNIS markup included. The AWS side is the cheapest server that fits. LEMNIS numbers stay estimates until a provider bids.
+730 hours a month, 20% LEMNIS markup included. Each cloud's side is its cheapest server that fits, at the price without a contract. LEMNIS numbers stay estimates until a provider bids.
 
-**When AWS is cheaper:** with a 3-year commitment, an H100 costs about 13% less on AWS than with LEMNIS. An A100 misses our promise of half at typical prices. Very small servers and file storage belong on AWS.
+**When the customer's cloud is the better choice:**
+
+- **With a 3-year contract**, AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Google Cloud for a small web API or a service with a lot of memory. We have no 3-year prices for Azure yet.
+- **LEMNIS would save less than half** for an A100 on AWS (44%), an A100 on Azure (47%) and a service with a lot of memory on Google Cloud (41%). It then runs only if a provider bids lower or the customer accepts a smaller saving.
+- **Very small servers and files** belong on the customer's cloud. 100 GiB of files cost $2.30 a month on Amazon S3 and about $114.31 on the Internet Computer.
 
 ---
 
@@ -638,8 +643,8 @@ AWS prices are generated from Amazon's official price list for us-east-1, publis
 | Workload | Primary Infrastructure | Rationale |
 |----------|------------------------|-----------|
 | **Control Plane / IAM / Billing** | ICP (`Protocol 28`) | Replicated persistence, reverse gas, certified HTTP |
-| **Docker APIs & Microservices** | Akash Network | An estimated 62–77% less than AWS on demand, zero rewrite |
-| **AI / GPU Inference** | Akash GPU (future: Render) | H100 at about half of AWS on demand (estimate) |
+| **Docker APIs & Microservices** | Akash Network | An estimated 52% to 62% less for a small web API than at AWS, Azure or Google Cloud, zero rewrite |
+| **AI / GPU Inference** | Akash GPU (future: Render) | An H100 for an estimated 50% to 69% less than without a contract at AWS, Azure or Google Cloud |
 | **Hot Bulk Object Storage (planned)** | IPFS + Storacha | Content-addressed; prices still to be checked |
 | **Permanent Audit Archives (planned)** | Arweave | Pay-once permanence |
 
@@ -652,7 +657,7 @@ AWS prices are generated from Amazon's official price list for us-east-1, publis
 | Category | Included in MVP | Explicitly Deferred |
 |----------|-----------------|---------------------|
 | **Protocol 28 Control Plane** | Hardened `identity`, `compute`, `billing`, `storage`, `database` canisters + tests that call the compiled programs | Cross-canister composite queries, SNS DAO handover |
-| **SDK & Estimator (`@lemnis/sdk`)** | `lemnis.yaml` checks, AWS price list and Akash prices with sources, estimator, Akash SDL v2.0 generator | AWS Cost & Usage Report (CUR) importer |
+| **SDK & Estimator (`@lemnis/sdk`)** | `lemnis.yaml` checks, price lists of AWS, Azure and Google Cloud, Akash prices with sources, estimator, Akash SDL v2.0 generator | AWS Cost & Usage Report (CUR) importer |
 | **CLI (`@lemnis/lemniskit`)** | `init`, `validate`, `estimate`, `sdl`, `status`; `deploy` shows the plan until the bridge exists | Python/Rust/Go SDKs, Terraform provider |
 | **Website & Web Console (`console/`)** | Website, estimator, whitepaper reader, demo console with sample data; then the same console on the live canisters | Live card checkout, real-time container log streaming |
 | **Akash Execution** | SDL v2.0 with the price limit, enforcement in `compute`, and `akash-bridge` (not built yet) | Multi-provider automatic failover |

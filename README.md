@@ -1,6 +1,6 @@
 # LEMNIS
 
-**Move the Docker containers you run on AWS to cheaper data centers, and cut that part of your bill by about half.**
+**Move the Docker containers you run on AWS, Azure or Google Cloud to cheaper data centers, and cut that part of your bill by about half.**
 
 [![ICP](https://img.shields.io/badge/Internet%20Computer-Protocol%2028-14171B)](https://internetcomputer.org)
 [![Akash](https://img.shields.io/badge/Akash-Network-D84B1D)](https://akash.network)
@@ -10,17 +10,23 @@
 
 ## What you would save
 
-| Workload | AWS on demand, per month | AWS 3-year plan | LEMNIS estimate | Saved vs on demand |
-|---|---|---|---|---|
-| Web API (2 vCPU, 8 GiB, 20 GiB disk) | $64.38 | $28.61 | $24.00 | 62% |
-| Web API with 500 GiB of traffic (2 vCPU, 8 GiB, 20 GiB disk) | $100.38 | $64.61 | $24.00 | 76% |
-| Worker on AWS Fargate (2 vCPU, 4 GiB, 20 GiB disk) | $72.08 | $39.64 | $16.32 | 77% |
-| H100 inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $5,030.40 | $2,177.68 | $2,488.44 | 50% |
-| A100 80GB inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $2,512.54 | $1,077.25 | $1,402.20 | 44% |
+| Workload, per month | AWS | Azure | Google Cloud | LEMNIS estimate | Saved |
+|---|---|---|---|---|---|
+| Web API (2 vCPU, 8 GiB, 20 GiB disk) | $64.38 | $64.39 | $50.52 | $24.00 | 52% to 62% |
+| Web API with 500 GiB of traffic (2 vCPU, 8 GiB, 20 GiB disk) | $100.38 | $96.39 | $76.02 | $24.00 | 68% to 76% |
+| Service with a lot of memory (2 vCPU, 16 GiB, 20 GiB disk) | $84.09 | $84.10 | $67.59 | $39.36 | 41% to 53% |
+| H100 inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $5,030.40 | $5,103.43 | $8,082.71 | $2,488.44 | 50% to 69% |
+| A100 80GB inference (1 GPU, 8 vCPU, 32 GiB, 100 GiB disk) | $2,512.54 | $2,689.32 | $3,708.22 | $1,402.20 | 44% to 62% |
 
-AWS list prices for us-east-1, published 2026-12-24. Akash prices checked 2026-12-24. LEMNIS numbers include our 20% markup and stay estimates until an Akash provider bids.
+List prices without a contract: AWS (us-east-1, 2026-12-24), Azure (East US, 2026-11-20) and Google Cloud (us-central1, 2026-12-17). Akash prices checked 2026-12-24. LEMNIS numbers include our 20% markup and stay estimates until an Akash provider bids.
 
-**When to stay on AWS:** you can commit to a GPU for three years, you need an A100 at half price, or you store files (100 GiB costs $2.30 a month on Amazon S3 and about $114.31 on the Internet Computer). [docs/PRICING.md](docs/PRICING.md) explains every number.
+**When your cloud is the better choice:**
+
+- **You can sign up for three years.** AWS is then cheaper for a service with a lot of memory, an H100 or an A100; Google Cloud for a small web API or a service with a lot of memory.
+- **LEMNIS would save you less than half:** an A100 on AWS (44%), an A100 on Azure (47%) and a service with a lot of memory on Google Cloud (41%). It then runs only if a provider bids lower or you accept a smaller saving.
+- **You store files.** 100 GiB costs $2.30 a month on Amazon S3 and about $114.31 on the Internet Computer.
+
+[docs/PRICING.md](docs/PRICING.md) explains every number.
 
 ## Try it
 
@@ -40,7 +46,7 @@ npm run -s lemniskit -- estimate
 npm run -s lemniskit -- sdl -o deploy.yaml
 ```
 
-The first command writes `lemnis.yaml`, which you can edit. The last one writes the file that Akash understands, with your price limit in it.
+The first command writes `lemnis.yaml`, which you can edit. For a server on another cloud, use `--azure D2as_v5` or `--google e2-standard-2`. The last one writes the file that Akash understands, with your price limit in it.
 
 `npm test` compiles the five canisters and calls them as an owner, a stranger and someone who is not signed in. Then it tests the SDK, the command line tool and the website.
 
@@ -49,7 +55,7 @@ The website can run on the Internet Computer too, for about $0.70 a year. The pa
 ## How it works
 
 1. You list your images, CPU and memory in one `lemnis.yaml` file.
-2. LEMNIS sets your price limit: half of what AWS charges for the same server, unless you choose another.
+2. LEMNIS sets your price limit: half of what your cloud charges for the same server, unless you choose another.
 3. Data centers on the Akash marketplace bid. The best bid below your limit gets the job. If there is none, nothing runs.
 4. Your account, your price limit and your billing live in five public programs (canisters) on the Internet Computer, together called Protocol 28.
 
