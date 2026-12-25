@@ -97,12 +97,8 @@ describe('what the site claims', () => {
 
   it.each(['', 'whitepaper'])('says on page "%s" when to stay where you are', (route) => {
     const text = open(route).container.textContent!;
-    // Three years on AWS beat LEMNIS for these, and on Google Cloud for those.
-    expect(text).toContain('AWS is then cheaper for a service with a lot of memory, an H100 or an A100');
-    expect(text).toMatch(/Google Cloud for a small web API or a service with a lot of memory/);
-    // Without a contract LEMNIS still wins here, but by less than it promises.
-    expect(text).toMatch(/an A100 on AWS \(44%\)/);
-    expect(text).toMatch(/a service with a lot of memory on Google Cloud \(41%\)/);
+    expect(text, 'three years with the cloud beat LEMNIS here').toContain(sdk.cheaperWithContract());
+    expect(text, 'LEMNIS wins here, but by less than it promises').toContain(sdk.savesLessThanHalf());
     expect(sdk.FILE_STORAGE_COMPARISON.s3MonthlyUsd, 'files belong on S3').toBeLessThan(sdk.FILE_STORAGE_COMPARISON.icpMonthlyUsd);
   });
 
